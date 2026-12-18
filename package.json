@@ -1,0 +1,12 @@
+{
+  "name": "lit-studio",
+  "private": true,
+  "version": "0.21.5",
+  "description": "Lit Studio desktop video editor",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}
