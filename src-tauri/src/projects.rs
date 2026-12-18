@@ -250,6 +250,29 @@ pub async fn project_copy_render(app: tauri::AppHandle, name: String, src: Strin
     .await
 }
 
+/* ---------- choices that outlive a restart ---------- */
+
+/// Chosen folders and the like, in Videos/Lit Studio/settings.json. The
+/// webview's own storage is tied to the address the page is served from, which
+/// can change between launches, so it can't be relied on.
+#[tauri::command]
+pub fn prefs_load(app: tauri::AppHandle) -> Result<std::collections::BTreeMap<String, String>, String> {
+    let file = base(&app)?.join("settings.json");
+    Ok(fs::read_to_string(file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default())
+}
+
+#[tauri::command]
+pub fn prefs_set(app: tauri::AppHandle, key: String, value: String) -> Result<(), String> {
+    let mut all = prefs_load(app.clone())?;
+    all.insert(key, value);
+    let dir = base(&app)?;
+    let part = dir.join("settings.json.part");
+    fs::create_dir_all(&dir)
+        .and_then(|_| fs::write(&part, serde_json::to_string(&all).unwrap_or_default()))
+        .and_then(|_| fs::rename(&part, dir.join("settings.json")))
+        .map_err(|e| format!("Couldn't save your settings: {}", e))
+}
+
 /* ---------- assets for hand-placed animations ---------- */
 
 #[derive(Serialize)]

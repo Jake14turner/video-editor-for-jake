@@ -830,7 +830,7 @@ function mdToHtml(src){
   closeLists();html+='<p>'+inl(t)+'</p>'});
  closeLists();return html||'<p class="hint">(empty file)</p>'}
 async function scrLoad(path){try{const d=await window.__TAURI__.core.invoke('scripts_list_dir',{path});scrItems=d;scrPath=path;scrView='browse';scrFile=null}catch(e){scrItems={folders:[],files:[]};toast('Could not read that folder.')}renderScp()}
-async function scrPick(){if(!TAURI())return;try{const p=await window.__TAURI__.core.invoke('scripts_pick_folder');if(!p)return;scrRoot=p;try{localStorage.setItem('scrRoot',p)}catch(e){}scrLoad(p)}catch(e){toast('Could not open the folder picker.')}}
+async function scrPick(){if(!TAURI())return;try{const p=await window.__TAURI__.core.invoke('scripts_pick_folder');if(!p)return;scrRoot=p;try{keep('scrRoot',p)}catch(e){}scrLoad(p)}catch(e){toast('Could not open the folder picker.')}}
 async function scrOpenFile(name){const path=scrPath+(scrPath.endsWith('/')||scrPath.endsWith('\\')?'':(scrPath.includes('\\')?'\\':'/'))+name;
  if(scrPickFor){pipePickScript(name,path);return}
  try{const body=await window.__TAURI__.core.invoke('scripts_read_file',{path});scrFile={name,path,body};scrView='view';renderScp()}catch(e){toast('Could not open '+name)}}
@@ -923,6 +923,13 @@ $('insp').addEventListener('click',e=>{const c=get(sel),b=e.target.closest('butt
  else if(b.dataset.dir){const k=b.parentElement.dataset.tr;mut(()=>{c[k].dir=b.dataset.dir})}});
 function fusionOf(){const c=get(sel);if(c&&kindOf(c)==='v'&&c.fusion)return c;return clips.find(x=>kindOf(x)==='v'&&x.fusion)||null}
 const TAURI=()=>window.__TAURI__&&window.__TAURI__.core&&window.__TAURI__.core.invoke;
+/* Choices that must survive a restart go in a settings file as well: the page's own storage depends on the
+   address it was served from, which can differ from one launch to the next. */
+const PREFS=['scrRoot','sfxRoot','sfxPath','litAgent','litSubNote','litSubUse2'];
+function keep(k,v){try{localStorage.setItem(k,v)}catch(e){}if(TAURI())window.__TAURI__.core.invoke('prefs_set',{key:k,value:String(v)}).catch(e=>toast(''+e))}
+async function prefsRestore(){if(!TAURI())return;try{const saved=await window.__TAURI__.core.invoke('prefs_load');
+  for(const k of PREFS){if(saved[k]!=null)localStorage.setItem(k,saved[k]);else{const v=localStorage.getItem(k);if(v)keep(k,v)}}}catch(e){toast('Couldn\'t read your saved settings: '+e)}
+ scrRoot=localStorage.getItem('scrRoot')||null;SB.root=localStorage.getItem('sfxRoot')||null;SB.path=localStorage.getItem('sfxPath')||SB.root}
 function fsSaveLocal(){try{localStorage.setItem('fusionLib',JSON.stringify({folders:fusionFolders,skills:fusionSkills.map(({id,...r})=>r)}))}catch(e){}}
 async function fsLoadLibrary(){
  if(TAURI()){try{const folders=await window.__TAURI__.core.invoke('fusion_list_folders');fusionFolders=folders&&folders.length?folders:['Uncategorized'];const all=[];
@@ -1197,7 +1204,7 @@ function renderFsScreen(){const c=fsClip,S=$('fsScreen');if(!c)return;
  }}
 $('fsScreen').addEventListener('click',e=>{const t=e.target,cl=id=>t.closest('#'+id);
  if(cl('pipeSelBtn')){pipeSelOpen=!pipeSelOpen;const sel=$('pipeSel');if(sel)sel.classList.toggle('open',pipeSelOpen);return}
- if(t.closest('[data-agent]')&&fsClip){const P=ensurePipeline(fsClip);P.agent=t.closest('[data-agent]').dataset.agent;P.model=null;localStorage.setItem('litAgent',P.agent);pipeSelOpen=false;renderFsScreen();return}
+ if(t.closest('[data-agent]')&&fsClip){const P=ensurePipeline(fsClip);P.agent=t.closest('[data-agent]').dataset.agent;P.model=null;keep('litAgent',P.agent);pipeSelOpen=false;renderFsScreen();return}
  if(t.closest('[data-model]')&&fsClip){ensurePipeline(fsClip).model=t.closest('[data-model]').dataset.model;pipeSelOpen=false;renderFsScreen();return}
  if(pipeSelOpen&&!cl('pipeSel')){pipeSelOpen=false;const sel=$('pipeSel');if(sel)sel.classList.remove('open')}
  if(cl('fsClose')){closeFusion();return}
@@ -1729,11 +1736,11 @@ function subMenu(x,y,track){const M=$('menu'),agent=pipeAgent({}),use=subUse();
   +'<p>Animations to use</p>'+chips(SUB_ANIMS)+'<p>Key words can change</p>'+chips(SUB_FX)
   +'<p>Tell the AI what to do</p><textarea rows="3" aria-label="Instructions for the AI" placeholder="e.g. only slam the big reveal"></textarea><div class="ideas">'+SUB_IDEAS.map((t,i)=>'<button data-idea="'+i+'">'+t+'</button>').join('')+'</div>'
   +'<button class="wide go" data-sm="both">✦ Highlight + animate</button><button class="wide" data-sm="hl">✦ Highlight only</button><button class="wide" data-sm="anim">Animate only</button><button class="wide dim" data-sm="clear">Clear</button></div>';
- const box=M.querySelector('textarea'),keep=()=>localStorage.setItem('litSubNote',box.value);box.value=subNote();box.oninput=keep;
+ const box=M.querySelector('textarea'),keep=()=>keep('litSubNote',box.value);box.value=subNote();box.oninput=keep;
  M.firstChild.onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.idea){const t=SUB_IDEAS[d.idea];if(!box.value.includes(t)){box.value=(box.value.trim()+' '+t).trim();keep()}return}
-  if(d.sa){localStorage.setItem('litAgent',d.sa);subMenu(x,y,track);return}
-  if(d.use){use.has(d.use)?use.delete(d.use):use.add(d.use);localStorage.setItem('litSubUse2',JSON.stringify([...use]));b.setAttribute('aria-pressed',use.has(d.use));return}
+  if(d.sa){keep('litAgent',d.sa);subMenu(x,y,track);return}
+  if(d.use){use.has(d.use)?use.delete(d.use):use.add(d.use);keep('litSubUse2',JSON.stringify([...use]));b.setAttribute('aria-pressed',use.has(d.use));return}
   M.classList.remove('on');
   if(d.sm==='clear')mut(()=>clearSubFx(track));else if(d.sm==='anim')mut(()=>animateSubs(track,use));else aiSubs(track,use,d.sm==='both')};
  M.classList.add('on');M.style.left=Math.max(8,Math.min(x,innerWidth-M.offsetWidth-8))+'px';M.style.top=Math.max(8,Math.min(y,innerHeight-M.offsetHeight-8))+'px'}
@@ -2142,8 +2149,8 @@ function findHit(buf,riser){const step=Math.max(1,Math.round(buf.sampleRate*.005
 function sbSaveMeta(){return inv('sfx_save_meta',{data:JSON.stringify(SB.meta)}).catch(e=>toast(''+e))}
 async function sbLoad(){if(!TAURI())return;try{const m=await inv('sfx_meta');SB.meta=m?JSON.parse(m):{}}catch(e){toast('Couldn\'t read the sound board: '+e)}if(SB.path)await sbGo(SB.path);else sbRender()}
 async function sbGo(path){try{SB.dir=await inv('sfx_list_dir',{path});SB.path=path}catch(e){SB.dir={folders:[],files:[]};if(SB.root&&path!==SB.root)return sbGo(SB.root);toast('Could not read that folder.');SB.root=SB.path=null}
- SB.del=null;SB.naming=false;try{localStorage.setItem('sfxPath',SB.path||'')}catch(e){}sbRender()}
-async function sbPick(){if(!TAURI())return;try{const p=await inv('sfx_pick_folder');if(!p)return;SB.root=p;try{localStorage.setItem('sfxRoot',p)}catch(e){}await sbGo(p)}catch(e){toast('Could not open the folder picker.')}}
+ SB.del=null;SB.naming=false;try{keep('sfxPath',SB.path||'')}catch(e){}sbRender()}
+async function sbPick(){if(!TAURI())return;try{const p=await inv('sfx_pick_folder');if(!p)return;SB.root=p;try{keep('sfxRoot',p)}catch(e){}await sbGo(p)}catch(e){toast('Could not open the folder picker.')}}
 function sbCrumbs(){const rel=SB.path.slice(SB.root.length).replace(/^[\\\/]+/,'');let acc=SB.root;return[{label:sbBase(SB.root),path:SB.root},...(rel?rel.split(/[\\\/]/):[]).map(p=>({label:p,path:acc=sbJoin(acc,p)}))]}
 function sbInfo(it){return SB.info[it.rel]||(SB.info[it.rel]=(async()=>{const bytes=await inv('sfx_read',{path:it.rel}),buf=await ac().decodeAudioData(bytes.slice(0)),mt=SB.meta[it.rel]||(SB.meta[it.rel]={});
  if(mt.hit==null){mt.hit=findHit(buf,/ris|build/i.test(it.group+' '+it.name));sbSaveMeta()}return{bytes,buf}})().catch(e=>{delete SB.info[it.rel];throw e}))}
@@ -2163,7 +2170,7 @@ async function sbAdd(files){if(!TAURI())return;if(!SB.path){toast('Choose a fold
 const sbOpen=()=>$('top').classList.contains('snd-on');
 function sbRender(){const P=$('sbp');if(!sbOpen())return;const keep=$('sbList')?$('sbList').scrollTop:0;
  if(!SB.root){P.innerHTML='<div class="ph3"><h3>Sound board</h3></div><p class="hint">Choose the folder with your sound effects.</p><button class="scPick" id="sbPick">Choose folder\u2026</button>';return}
- const crumbs=sbCrumbs(),row=file=>{const path=sbJoin(SB.path,file),mt=SB.meta[path]||{};return '<div class="sbr" data-rel="'+esc(path)+'"><button class="sbn" data-a="play" title="Click to hear, drag onto the timeline">'+esc(sbAt(path).name)+'</button><button data-a="key" class="sbk'+(mt.key?' set':'')+'" title="Number key">'+(SB.arm===path?'1–9?':mt.key||'#')+'</button><button data-a="vary" aria-pressed="'+!!mt.vary+'" title="Vary the pitch each time">~</button><button data-a="add" title="Add at the playhead">＋</button><button data-a="del" title="Delete">'+(SB.del===path?'Sure?':'✕')+'</button></div>'};
+ const crumbs=sbCrumbs(),row=file=>{const path=sbJoin(SB.path,file),mt=SB.meta[path]||{};return '<div class="sbr" data-rel="'+esc(path)+'"><button class="sbn" data-a="play" title="Click to hear, drag onto the timeline, or hover and press F">'+esc(sbAt(path).name)+'</button><button data-a="key" class="sbk'+(mt.key?' set':'')+'" title="Number key">'+(SB.arm===path?'1–9?':mt.key||'#')+'</button><button data-a="vary" aria-pressed="'+!!mt.vary+'" title="Vary the pitch each time">~</button><button data-a="add" title="Add at the playhead">＋</button><button data-a="del" title="Delete">'+(SB.del===path?'Sure?':'✕')+'</button></div>'};
  P.innerHTML='<div class="ph3"><h3>Sound board</h3><button class="scPick" id="sbPick">Change\u2026</button></div><div class="scCrumb">'+crumbs.map((c,i)=>i===crumbs.length-1?'<b>'+esc(c.label)+'</b>':'<button data-p="'+i+'">'+esc(c.label)+'</button><i>/</i>').join('')+'</div><div id="sbList">'
   +SB.dir.folders.map(f=>'<button class="scRow" data-f="'+esc(f)+'"><i>\u{1F4C1}</i><b>'+esc(f)+'</b></button>').join('')+SB.dir.files.map(row).join('')
   +(SB.dir.folders.length||SB.dir.files.length?'':'<p class="scEmpty">Empty folder.</p>')+'</div><div class="sbf">'+(SB.naming?'<input type="text" id="sbName" maxlength="60" placeholder="Folder name" aria-label="Folder name">':'<button id="sbNew">New folder</button><button id="sbImp">Add sounds</button>')+'</div><input type="file" id="sbFile" accept=".wav,.mp3,.ogg,.m4a,.aac,.flac,.opus" multiple hidden>';
@@ -2188,6 +2195,8 @@ $('sbp').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 /* number keys: assign while a key button is waiting, otherwise drop that sound at the playhead */
 addEventListener('keydown',e=>{if(window.__modal||isText(e.target)||e.ctrlKey||e.metaKey||e.altKey)return;const digit=/^[1-9]$/.test(e.key);
  if(SB.arm){if(digit||e.key==='Escape'||e.key==='Backspace'||e.key==='Delete'){e.preventDefault();e.stopImmediatePropagation();const mt=SB.meta[SB.arm]||(SB.meta[SB.arm]={});if(digit){Object.values(SB.meta).forEach(o=>{if(o.key===e.key)delete o.key});mt.key=e.key}else if(e.key!=='Escape')delete mt.key;SB.arm=null;sbSaveMeta();sbRender()}return}
+ /* F drops whichever sound the mouse is over */
+ if(e.key.toLowerCase()==='f'&&!e.shiftKey){const row=sbOpen()&&document.querySelector('#sbp .sbr:hover');if(row){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)sbPlace(sbItem(row),tgt)}return}
  if(!digit)return;const p=Object.keys(SB.meta).find(r=>SB.meta[r].key===e.key),it=p&&sbAt(p);if(it){e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)sbPlace(it,tgt)}},true);
 /* dragging the white mark moves the hit point of that sound, and is remembered for next time */
 function hitGrab(e,c){if(e.button!==0)return;e.stopPropagation();e.preventDefault();sel=c.id;const pre=snapS(),el=e.currentTarget,x0=e.clientX,at0=hitAt(c);
@@ -2327,7 +2336,7 @@ function projBoot(){if(!TAURI())return;
  setInterval(()=>{if(!playing&&!dragging&&!drag&&!trimS&&!vd&&!TLR.busy&&!PROJ.exporting)projSave()},1000);
  const name=sessionStorage.getItem('openProject');sessionStorage.removeItem('openProject');
  if(name)projLoad(name).catch(e=>{PROJ.name=null;toast('Couldn\'t open that project: '+e);projShow()});else projShow()}
-renderPool();render();fsLoadLibrary();projBoot();sbLoad();
+renderPool();render();fsLoadLibrary();projBoot();prefsRestore().then(sbLoad);
 })();
 </script>
 <script type="module">

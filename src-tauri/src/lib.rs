@@ -1925,6 +1925,8 @@ pub fn run() {
             projects::project_pick_assets,
             audio::audio_chunk,
             audio::audio_peaks,
+            projects::prefs_load,
+            projects::prefs_set,
             sfx::sfx_pick_folder,
             sfx::sfx_list_dir,
             sfx::sfx_add,
