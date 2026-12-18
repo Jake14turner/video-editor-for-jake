@@ -1,5 +1,8 @@
 # Lit Studio — desktop build (v0.14.1)
 
+
+This is a random app im building for personal use try it out
+
 This folder is a complete Tauri 2 desktop project. It wraps the exact app you've
 been testing in the browser (the "Lit Studio preview" artifact) as a real
 Windows desktop app, icon and all. The whole editor — timeline, 3D preview,
