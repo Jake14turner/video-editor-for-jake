@@ -488,6 +488,37 @@ body[data-app=home] .deskScreen{opacity:1;pointer-events:auto}
 .mdBox:focus{border-color:rgba(255,157,66,.7);box-shadow:0 0 18px rgba(255,140,40,.22)}
 .spin{display:inline-block;width:11px;height:11px;margin-right:7px;border-radius:50%;border:2px solid rgba(26,13,2,.3);border-top-color:#1a0d02;animation:spn .8s linear infinite;vertical-align:-2px}
 @keyframes spn{to{transform:rotate(360deg)}}
+.mwrap{position:relative;display:inline-block}
+.scrBtn.more{width:32px;padding:0;font-size:17px;line-height:1;letter-spacing:1px}
+.smenu{position:absolute;right:0;top:34px;z-index:9;min-width:150px;padding:6px;display:flex;flex-direction:column;gap:2px;border-radius:14px;background:rgba(20,13,9,.96);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px rgba(255,157,66,.4),0 0 26px rgba(255,140,40,.25),0 14px 30px rgba(0,0,0,.6);animation:ideaIn .18s ease both}
+.smenu button{height:30px;padding:0 12px;border-radius:9px;text-align:left;color:#ffb457;background:none;font:600 12.5px var(--sans);text-shadow:0 0 8px rgba(255,150,60,.6);transition:background .15s,box-shadow .15s}
+.smenu button:hover{background:rgba(255,157,66,.2);box-shadow:0 0 14px rgba(255,140,40,.3)}
+.vlist{gap:7px}
+.vfile{display:flex;align-items:center;gap:12px;width:100%;height:46px;padding:0 14px;border-radius:13px;color:#fff4e0;text-align:left;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,157,66,.18);transition:background .2s,box-shadow .2s,transform .2s}
+.vfile:hover{background:rgba(255,157,66,.12);box-shadow:inset 0 0 0 1px rgba(255,157,66,.6),0 0 22px rgba(255,140,40,.22);transform:translateX(2px)}
+.vfile .vg{color:#ffb457;filter:drop-shadow(0 0 6px rgba(255,140,40,.8));display:grid}
+.vfile b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 13px var(--sans);color:#ffb457;text-shadow:0 0 8px rgba(255,150,60,.6)}
+.vfile b i{font-style:normal;opacity:.55}
+.vfile .vst{padding:3px 10px;border-radius:99px;font:600 11px var(--sans);color:#ffb457;background:rgba(255,157,66,.12);box-shadow:inset 0 0 0 1px rgba(255,157,66,.3)}
+.vfile .vdt{font-size:11.5px;opacity:.6;min-width:92px;text-align:right}
+.vtitle{width:260px;font-weight:600;color:#ffb457;text-shadow:0 0 8px rgba(255,150,60,.5)}
+.steps{display:inline-flex;gap:4px;padding:3px;border-radius:12px;background:rgba(255,255,255,.06)}
+.steps button{height:26px;padding:0 13px;border-radius:9px;font:600 11.5px var(--sans);color:rgba(255,244,224,.7);background:none;transition:background .2s,color .2s}
+.steps button[aria-pressed=true]{color:#1a0d02;background:linear-gradient(135deg,#ffc070,#ff8a2a);box-shadow:0 0 12px rgba(255,140,40,.45)}
+.steps button:disabled{opacity:.35;pointer-events:none}
+.scrCol.wide{flex:1;min-width:0;width:auto}
+.chat{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px;scrollbar-width:thin;scrollbar-color:rgba(255,157,66,.45) transparent}
+.msg{flex:none;max-width:88%;padding:9px 13px;border-radius:14px;font-size:12.5px;line-height:1.45;white-space:pre-wrap;user-select:text;animation:ideaIn .25s ease both}
+.msg.ai{align-self:flex-start;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,157,66,.18)}
+.msg.me{align-self:flex-end;color:#1a0d02;background:linear-gradient(135deg,#ffc070,#ff8a2a);box-shadow:0 0 16px rgba(255,140,40,.3)}
+.msg.think{opacity:.8}
+.spin.dark{border-color:rgba(255,157,66,.3);border-top-color:#ffb457}
+.chatIn{flex:none;display:flex;gap:8px;align-items:flex-end}
+.chatIn .scrIn{flex:1;height:auto;min-height:44px;padding:8px 11px;resize:none;font-family:var(--sans)}
+.docl{padding:3px 4px;font:600 12.5px var(--sans);color:#ffb457;text-shadow:0 0 8px rgba(255,150,60,.6)}
+.mdBox{scrollbar-width:thin;scrollbar-color:rgba(255,157,66,.45) transparent}
+.mdBox.flash{border-color:#ffb457;box-shadow:0 0 28px rgba(255,140,40,.55)}
+.mdBox[readonly]{opacity:.8}
 .lane.off{opacity:.36;filter:grayscale(1);background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.05) 0 6px,transparent 6px 12px)}
 /* transition objects */
 .trn{position:absolute;top:2px;bottom:2px;z-index:6;min-width:16px;border-radius:10px;cursor:grab;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none;
@@ -2564,9 +2595,12 @@ function deskWin(){const w=$('dwin');if(!w)return;w.classList.toggle('on',!!DESK
 function openApp(id){if(id==='editor'){const S=$('deskScreen');S.classList.add('leaving');setTimeout(()=>{appMode('editor');S.classList.remove('leaving');if(!PROJ.name)projShow()},420);return}
  if(id==='script'){DESK.win='script';deskWin();deskBar();deskIcons()}}
 function goHome(){if(document.body.dataset.app==='home')return;if(playing)toggle();if(!PROJ.exporting&&PROJ.ready)projSave();appMode('home');deskBar();deskIcons()}
-/* ===== scripting app: series, their Markdown files, and the idea explorer ===== */
-const SCR={view:'list',list:[],cur:null,tab:'vibe.md',ideas:{},busy:false,usage:null,newOpen:false,form:{platform:'Minecraft',form:'Short'},topic:'',el:null,save:0,dirty:null,vid:null,mode:'dash',step:0};
+/* ===== scripting app: series, their videos, and the step-by-step video screens ===== */
+const SCR={view:'list',mode:'dash',step:0,list:[],cur:null,tab:'vibe.md',videos:[],vid:null,stage:'idea',busy:false,usage:null,newOpen:false,form:{platform:'Minecraft',form:'Short'},el:null,save:0,dirty:null,menu:false,flash:false};
 const SCR_FILES=[['vibe.md','Vibe'],['ideas.md','Ideas'],['script.md','Scripting'],['shotlist.md','Shot list'],['animation.md','Animation'],['plan.md','Planning']];
+const STAGES=[['idea','Idea'],['script','Script'],['shotlist','Shot list']];
+const STAGE_NAME={idea:'Idea',script:'Script',shotlist:'Shot list',done:'Ready'};
+const STAGE_GO={idea:['Surprise me','Pitch me a few video ideas.'],script:['Write the first draft','Write the first draft of the script.'],shotlist:['Draft the shot list','Draft the shot list for the script.']};
 const scrAgent=()=>PIPE_AGENTS[localStorage.getItem('litAgent')]?localStorage.getItem('litAgent'):'claude';
 const scrModel=()=>{const a=scrAgent(),L=PIPE_AGENTS[a].models,m=localStorage.getItem('scrModel_'+a);return L.some(x=>x[0]===m)?m:L[0][0]};
 const fmtTok=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?Math.round(n/1e3)+'k':String(n);
@@ -2576,55 +2610,86 @@ function scrUsageHtml(){const u=SCR.usage;if(!u)return'';const now=Date.now()/10
  if(scrAgent()==='claude'&&u.claude_found)h+='<span>Claude '+fmtTok(u.claude_tokens_5h)+' tokens / 5h</span>';return h}
 async function scrUsage(){try{SCR.usage=await inv('usage_snapshot');const el=$('scrUse');if(el)el.innerHTML=scrUsageHtml()}catch(e){}}
 const scrErr=e=>toast(String(e).replace(/^Error:\s*/,''));
-async function scrFlush(){if(SCR.dirty){const d=SCR.dirty;SCR.dirty=null;clearTimeout(SCR.save);try{await inv('series_write',{name:SCR.cur.meta.name,file:d.file,body:d.body,video:d.video})}catch(e){scrErr(e)}}}
-function scrOpen(el){SCR.el=el;if(!el.__wired){el.__wired=true;el.addEventListener('click',scrClick);el.addEventListener('input',scrInput);el.addEventListener('change',scrChange);el.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='scrName'){e.preventDefault();scrClick({target:el.querySelector('[data-s=create]')})}if(e.key==='Enter'&&e.target.id==='scrTopic'){e.preventDefault();scrClick({target:el.querySelector('[data-s=gen]')})}})}
+const dateOf=t=>new Date(t*1000).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'});
+/* one pending save at a time: a series file, or one of the open video's files */
+async function scrFlush(){if(!SCR.dirty)return;const d=SCR.dirty;SCR.dirty=null;clearTimeout(SCR.save);
+ try{if(d.video)await inv('video_write',{name:d.series,id:d.video,file:d.file,body:d.body});else await inv('series_write',{name:d.series,file:d.file,body:d.body,video:false})}catch(e){scrErr(e)}}
+function scrQueue(d){if(SCR.dirty&&(SCR.dirty.file!==d.file||SCR.dirty.video!==d.video))scrFlush();SCR.dirty=d;clearTimeout(SCR.save);SCR.save=setTimeout(scrFlush,600)}
+const vSave=(file,body)=>inv('video_write',{name:SCR.cur.meta.name,id:SCR.vid.meta.id,file,body}).catch(scrErr);
+const vMeta=()=>vSave('video.json',JSON.stringify(SCR.vid.meta));
+const vChat=()=>vSave('chat.json',JSON.stringify(SCR.vid.chat));
+function scrOpen(el){SCR.el=el;if(!el.__wired){el.__wired=true;el.addEventListener('click',scrClick);el.addEventListener('input',scrInput);el.addEventListener('change',scrChange);
+  el.addEventListener('keydown',e=>{const t=e.target;if(e.key==='Enter'&&t.id==='scrName'){e.preventDefault();scrClick({target:el.querySelector('[data-s=create]')})}
+   if(e.key==='Enter'&&!e.shiftKey&&t.id==='chIn'){e.preventDefault();scrSend()}})}
  $('dwTitle').textContent='Scripting';scrUsage();clearInterval(SCR.tick);SCR.tick=setInterval(()=>{if(document.body.dataset.app==='home'&&DESK.win==='script')scrUsage()},60000);
  if(SCR.view==='list')inv('series_list').then(l=>{SCR.list=l;scrRender()}).catch(e=>{scrErr(e);scrRender()});else scrRender()}
 function scrAgentHtml(){const a=scrAgent(),L=PIPE_AGENTS[a].models,m=scrModel();
  return'<span class="pills" role="group" aria-label="Made with">'+Object.entries(PIPE_AGENTS).map(([k,v])=>'<button data-s="agent" data-v="'+k+'" aria-pressed="'+(k===a)+'">'+v.label+'</button>').join('')+'</span><select class="scrSel" id="scrModel" aria-label="Model">'+L.map(x=>'<option value="'+x[0]+'"'+(x[0]===m?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'}
+const scrTag=m=>'<span class="scrTag">'+esc(m.platform)+' \u00b7 '+esc(m.form)+'-form</span>';
 function scrRender(){const el=SCR.el;if(!el)return;let h='';
  if(SCR.view==='list'){
   h='<div class="scr"><div class="scrTop"><h4>Series</h4><span class="sp"></span>'+scrAgentHtml()+'</div>';
   if(SCR.newOpen)h+='<div class="scrForm"><input class="scrIn" id="scrName" placeholder="Series name" maxlength="60" autocomplete="off"><span class="pills" role="group" aria-label="Game">'+['Minecraft','Roblox','Other'].map(p=>'<button data-s="plat" data-v="'+p+'" aria-pressed="'+(SCR.form.platform===p)+'">'+p+'</button>').join('')+'</span><span class="pills" role="group" aria-label="Length">'+['Short','Long'].map(p=>'<button data-s="form" data-v="'+p+'" aria-pressed="'+(SCR.form.form===p)+'">'+p+'-form</button>').join('')+'</span><button class="scrBtn go" data-s="create">Create</button><button class="scrBtn" data-s="cancelNew">Cancel</button></div>';
   h+='<div class="scrGrid">'+SCR.list.map(x=>'<button class="scard" data-s="open" data-v="'+esc(x.name)+'"><b>'+esc(x.name)+'</b><span>'+esc(x.platform)+' \u00b7 '+esc(x.form)+'-form \u00b7 '+x.videos+(x.videos===1?' video':' videos')+'</span></button>').join('')+(SCR.newOpen?'':'<button class="scard new" data-s="new">+ New series</button>')+'</div></div>';
   el.innerHTML=h;const n=$('scrName');if(n)n.focus();return}
- const c=SCR.cur,m=c.meta,ideas=SCR.ideas[m.name]||[];
+ const c=SCR.cur,m=c.meta;
+ if(SCR.view==='video'){scrRenderVideo();return}
  if(SCR.mode==='setup'){const last=SCR.step===SCR_FILES.length-1;
-  el.innerHTML='<div class="scr"><div class="scrTop"><button class="scrBtn" data-s="back">\u2190 Series</button><b class="n">'+esc(m.name)+'</b><span class="scrTag">'+esc(m.platform)+' \u00b7 '+esc(m.form)+'-form</span><span class="sp"></span><span class="scrTag">Step '+(SCR.step+1)+' / '+SCR_FILES.length+'</span></div><div class="tabs">'+SCR_FILES.map(([f,l],k)=>'<button data-s="step" data-v="'+k+'" aria-pressed="'+(k===SCR.step)+'">'+(k+1)+'. '+l+'</button>').join('')+'</div><textarea class="mdBox" id="scrMd" spellcheck="false"></textarea><div class="scrTop"><button class="scrBtn" data-s="prev"'+(SCR.step?'':' disabled')+'>Back</button><span class="sp"></span><button class="scrBtn go" data-s="next">'+(last?'Finish':'Continue')+'</button></div></div>';
+  el.innerHTML='<div class="scr"><div class="scrTop"><button class="scrBtn" data-s="back">\u2190 Series</button><b class="n">'+esc(m.name)+'</b>'+scrTag(m)+'<span class="sp"></span><span class="scrTag">Step '+(SCR.step+1)+' / '+SCR_FILES.length+'</span></div><div class="tabs">'+SCR_FILES.map(([f,l],k)=>'<button data-s="step" data-v="'+k+'" aria-pressed="'+(k===SCR.step)+'">'+(k+1)+'. '+l+'</button>').join('')+'</div><textarea class="mdBox" id="scrMd" spellcheck="false"></textarea><div class="scrTop"><button class="scrBtn" data-s="prev"'+(SCR.step?'':' disabled')+'>Back</button><span class="sp"></span><button class="scrBtn go" data-s="next">'+(last?'Finish':'Continue')+'</button></div></div>';
   const t=$('scrMd');t.value=c.files[SCR.tab]||'';t.focus();t.setSelectionRange(t.value.length,t.value.length);return}
- h='<div class="scr"><div class="scrTop"><button class="scrBtn" data-s="back">\u2190 Series</button><b class="n">'+esc(m.name)+'</b><span class="scrTag">'+esc(m.platform)+' \u00b7 '+esc(m.form)+'-form</span><button class="scrBtn" data-s="setup">Series setup</button><span class="sp"></span>'+scrAgentHtml()+'</div><div class="scrCols"><div class="scrCol l"><h4>Explore ideas</h4><div style="display:flex;gap:8px"><input class="scrIn" id="scrTopic" style="flex:1;min-width:0" placeholder="Topic, e.g. Rivals" value="'+esc(SCR.topic)+'" autocomplete="off"><button class="scrBtn go" data-s="gen"'+(SCR.busy?' disabled':'')+'>'+(SCR.busy?'<i class="spin"></i>Thinking':'Generate')+'</button></div><div class="scrList">';
- h+=ideas.map((i,k)=>'<div class="idea"><b>'+esc(i.title)+'</b><q>'+esc(i.hook||'')+'</q><p>'+esc(i.angle||'')+'</p><button class="scrBtn go" data-s="pick" data-v="'+k+'">Make this video</button></div>').join('');
- if(m.videos.length)h+='<h4 style="margin-top:6px">Videos</h4>'+m.videos.map((v,k)=>'<div class="vrow"><b>'+esc(v.title)+'</b><button class="scrBtn" data-s="notes" data-v="'+k+'">Notes</button><button class="scrBtn" data-s="edit" data-v="'+k+'">Edit</button></div>').join('');
- h+='</div></div><div class="scrCol r"><div class="tabs">'+SCR_FILES.map(([f,l])=>'<button data-s="tab" data-v="'+f+'" aria-pressed="'+(!SCR.vid&&SCR.tab===f)+'">'+l+'</button>').join('')+(SCR.vid?'<button aria-pressed="true">'+esc(SCR.vid.title)+'</button>':'')+'</div><textarea class="mdBox" id="scrMd" spellcheck="false"></textarea></div></div></div>';
- el.innerHTML=h;const t=$('scrMd');t.value=SCR.vid?SCR.vid.body:c.files[SCR.tab]||''}
-function scrInput(e){if(e.target.id==='scrTopic'){SCR.topic=e.target.value;return}
- if(e.target.id!=='scrMd')return;const body=e.target.value;if(SCR.vid){SCR.vid.body=body;SCR.dirty={file:SCR.vid.file,body,video:true}}else{SCR.cur.files[SCR.tab]=body;SCR.dirty={file:SCR.tab,body,video:false}}
- clearTimeout(SCR.save);SCR.save=setTimeout(scrFlush,700)}
+ /* dashboard: the series' videos, newest first */
+ h='<div class="scr"><div class="scrTop"><button class="scrBtn" data-s="back">\u2190 Series</button><b class="n">'+esc(m.name)+'</b>'+scrTag(m)+'<span class="sp"></span>'+scrAgentHtml()+'<span class="mwrap"><button class="scrBtn more" data-s="menu" aria-haspopup="menu" aria-label="Series settings">\u22ef</button>'+(SCR.menu?'<div class="smenu" role="menu">'+SCR_FILES.map(([f,l],k)=>'<button role="menuitem" data-s="setup" data-v="'+k+'">'+l+'</button>').join('')+'</div>':'')+'</span></div>'
+  +'<div class="scrTop"><h4>Videos</h4><span class="sp"></span><button class="scrBtn go" data-s="newvid">+ New video</button></div><div class="scrList vlist">'
+  +SCR.videos.map(v=>'<button class="vfile" data-s="video" data-v="'+v.id+'"><span class="vg"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3.5"/><path d="M10.5 9.2v5.6l4.6-2.8z" fill="currentColor"/></svg></span><b>'+(v.title?esc(v.title):'<i>Untitled video</i>')+'</b><span class="vst">'+STAGE_NAME[v.stage||'idea']+'</span><span class="vdt">'+dateOf(v.created)+'</span></button>').join('')+'</div></div>';
+ el.innerHTML=h}
+/* a video: one stage on screen at a time, chat beside the document */
+function scrRenderVideo(){const el=SCR.el,c=SCR.cur,m=c.meta,V=SCR.vid,st=SCR.stage,locked=!!V.meta.locked[st],doc=V.docs[st]||'',chat=V.chat[st]||[];
+ const open=k=>k===0||V.meta.locked[STAGES[k-1][0]];
+ let h='<div class="scr"><div class="scrTop"><button class="scrBtn" data-s="vback">\u2190 '+esc(m.name)+'</button><input class="scrIn vtitle" id="vTitle" placeholder="Untitled video" maxlength="90" value="'+esc(V.meta.title||'')+'" autocomplete="off"><span class="sp"></span><span class="steps" role="group" aria-label="Steps">'+STAGES.map(([k,l],i)=>'<button data-s="stage" data-v="'+k+'" aria-pressed="'+(k===st)+'"'+(open(i)?'':' disabled')+'>'+(V.meta.locked[k]?'\u2713 ':(i+1)+'. ')+l+'</button>').join('')+'</span><span class="sp"></span>'+scrAgentHtml()+'</div><div class="scrCols"><div class="scrCol l wide">';
+ h+='<div class="chat" id="chat">'+(chat.length?chat.map(x=>'<div class="msg '+(x.role==='user'?'me':'ai')+'">'+esc(x.text)+'</div>').join(''):'<div class="msg ai">'+(st==='idea'?'What kind of video are we making?':st==='script'?'Ready to write the script for this idea.':'Ready to plan the shots for this script.')+'</div>')+(SCR.busy?'<div class="msg ai think"><i class="spin dark"></i>Thinking</div>':'')+'</div>';
+ if(!locked){h+=(chat.length||SCR.busy?'':'<button class="scrBtn" data-s="quick" style="align-self:flex-start">'+STAGE_GO[st][0]+'</button>')+'<div class="chatIn"><textarea class="scrIn" id="chIn" rows="2" placeholder="Message" '+(SCR.busy?'disabled':'')+'></textarea><button class="scrBtn go" data-s="send"'+(SCR.busy?' disabled':'')+'>Send</button></div>'}
+ h+='</div><div class="scrCol r"><div class="tabs"><span class="docl">'+STAGES.find(x=>x[0]===st)[1]+(locked?' \u00b7 locked':'')+'</span></div><textarea class="mdBox'+(SCR.flash?' flash':'')+'" id="vDoc" spellcheck="false"'+(locked?' readonly':'')+'></textarea><div class="scrTop"><span class="sp"></span>'+(locked?'<button class="scrBtn" data-s="unlock">Unlock</button>':'<button class="scrBtn go" data-s="lock"'+(doc.trim()?'':' disabled')+'>'+(st==='idea'?'Lock in idea':st==='script'?'Lock in script':'Lock in shot list')+'</button>')+'</div></div></div></div>';
+ el.innerHTML=h;$('vDoc').value=doc;const ch=$('chat');ch.scrollTop=ch.scrollHeight;if(SCR.flash)setTimeout(()=>{SCR.flash=false;const d=$('vDoc');if(d)d.classList.remove('flash')},1400);
+ const ci=$('chIn');if(ci&&!SCR.busy)ci.focus()}
+async function scrOpenVideo(id){try{const o=await inv('video_open',{name:SCR.cur.meta.name,id});const meta=JSON.parse(o.meta);meta.locked=meta.locked||{};let chat={};try{chat=JSON.parse(o.chat||'{}')}catch(e){}
+  SCR.vid={meta,docs:{idea:o.idea,script:o.script,shotlist:o.shotlist},chat};SCR.view='video';SCR.stage=STAGES.some(x=>x[0]===meta.stage)?meta.stage:'shotlist';scrRender()}catch(x){scrErr(x)}}
+async function scrSend(textIn){const V=SCR.vid;if(!V||SCR.busy)return;const st=SCR.stage,ci=$('chIn'),text=(textIn||(ci?ci.value:'')).trim();if(!text)return;
+ const name=SCR.cur.meta.name,id=V.meta.id;(V.chat[st]=V.chat[st]||[]).push({role:'user',text});SCR.busy=true;scrRender();
+ try{await scrFlush();const r=await inv('video_chat',{name,id,stage:st,messages:V.chat[st],doc:V.docs[st]||'',agent:scrAgent(),model:scrModel()});
+  V.chat[st].push({role:'ai',text:r.message||'Done.'});if(r.doc){V.docs[st]=r.doc;await vSave(st+'.md',r.doc);SCR.flash=true}}catch(x){scrErr(x);V.chat[st].push({role:'ai',text:'That didn\'t go through. Try again.'})}
+ await vChat();SCR.busy=false;if(SCR.vid===V&&SCR.view==='video'&&SCR.stage===st)scrRender();scrUsage()}
+function scrInput(e){const t=e.target;
+ if(t.id==='vTitle'){SCR.vid.meta.title=t.value;clearTimeout(SCR.tt);SCR.tt=setTimeout(vMeta,600);return}
+ if(t.id==='vDoc'){const V=SCR.vid;V.docs[SCR.stage]=t.value;scrQueue({series:SCR.cur.meta.name,video:V.meta.id,file:SCR.stage+'.md',body:t.value});const lk=SCR.el.querySelector('[data-s=lock]');if(lk)lk.disabled=!t.value.trim();return}
+ if(t.id!=='scrMd')return;const body=t.value;SCR.cur.files[SCR.tab]=body;scrQueue({series:SCR.cur.meta.name,file:SCR.tab,body})}
 function scrChange(e){if(e.target.id==='scrModel'){localStorage.setItem('scrModel_'+scrAgent(),e.target.value)}}
-async function scrClick(e){const b=e.target.closest&&e.target.closest('[data-s]');if(!b)return;const k=b.dataset.s,v=b.dataset.v;
+async function scrClick(e){const b=e.target.closest&&e.target.closest('[data-s]');if(!b){if(SCR.menu&&!(e.target.closest&&e.target.closest('.smenu'))){SCR.menu=false;scrRender()}return}
+ const k=b.dataset.s,v=b.dataset.v;
+ if(SCR.menu&&k!=='menu'&&k!=='setup'){SCR.menu=false}
  if(k==='agent'){localStorage.setItem('litAgent',v);scrRender();const u=$('scrUse');if(u)u.innerHTML=scrUsageHtml();scrUsage();return}
  if(k==='new'){SCR.newOpen=true;scrRender();return}if(k==='cancelNew'){SCR.newOpen=false;scrRender();return}
  if(k==='plat'||k==='form'){SCR.form[k==='plat'?'platform':'form']=v;const n=$('scrName').value;scrRender();$('scrName').value=n;$('scrName').focus();return}
  if(k==='create'){const name=($('scrName').value||'').trim();if(!name){$('scrName').focus();return}
-  try{const made=await inv('series_create',{name,platform:SCR.form.platform,form:SCR.form.form});SCR.newOpen=false;await scrEnter(made,false,'setup')}catch(x){scrErr(x)}return}
- if(k==='open'){await scrEnter(v);return}
- if(k==='back'){await scrFlush();SCR.view='list';SCR.vid=null;try{SCR.list=await inv('series_list')}catch(x){}scrRender();return}
- if(k==='step'||k==='prev'||k==='next'||k==='setup'){await scrFlush();
-  if(k==='setup')SCR.step=0;else if(k==='step')SCR.step=+v;else if(k==='prev')SCR.step=Math.max(0,SCR.step-1);else if(SCR.step<SCR_FILES.length-1)SCR.step++;else{SCR.mode='dash';SCR.tab='vibe.md';SCR.vid=null;scrRender();return}
-  SCR.mode='setup';SCR.tab=SCR_FILES[SCR.step][0];SCR.vid=null;scrRender();return}
- if(k==='tab'){await scrFlush();SCR.vid=null;SCR.tab=v;scrRender();return}
- if(k==='notes'){await scrFlush();const vr=SCR.cur.meta.videos[+v];try{SCR.vid={title:vr.title,file:vr.file,body:await inv('series_read_video',{name:SCR.cur.meta.name,file:vr.file})};scrRender()}catch(x){scrErr(x)}return}
- if(k==='edit'){await scrFlush();scrEditor(SCR.cur.meta.videos[+v].project);return}
- if(k==='gen'){if(SCR.busy)return;await scrFlush();const name=SCR.cur.meta.name,topic=SCR.topic.trim();SCR.busy=true;scrRender();$('scrTopic').value=SCR.topic;
-  try{const ideas=await inv('series_ideas',{name,topic,count:8,agent:scrAgent(),model:scrModel()});SCR.ideas[name]=ideas;
-   const md=(SCR.cur.files['ideas.md']||'').trimEnd()+'\n\n## '+new Date().toLocaleDateString()+(topic?' \u2014 '+topic:'')+'\n\n'+ideas.map(i=>'- '+i.title+(i.hook?': '+i.hook:'')).join('\n')+'\n';
-   SCR.cur.files['ideas.md']=md;inv('series_write',{name,file:'ideas.md',body:md,video:false}).catch(()=>{})}catch(x){scrErr(x)}
-  SCR.busy=false;if(SCR.cur&&SCR.cur.meta.name===name&&SCR.view==='series')scrRender();scrUsage();return}
- if(k==='pick'){const i=(SCR.ideas[SCR.cur.meta.name]||[])[+v];if(!i)return;await scrFlush();
-  try{const r=await inv('series_pick',{name:SCR.cur.meta.name,title:i.title,hook:i.hook||'',angle:i.angle||''});await scrEnter(SCR.cur.meta.name,true);
-   const vr=SCR.cur.meta.videos.find(x=>x.project===r.project);if(vr)SCR.vid={title:vr.title,file:vr.file,body:await inv('series_read_video',{name:SCR.cur.meta.name,file:vr.file})};scrRender();toast('Made "'+r.project+'"')}catch(x){scrErr(x)}return}}
-async function scrEnter(name,quiet,mode){try{SCR.cur=await inv('series_open',{name});SCR.view='series';SCR.mode=mode||'dash';SCR.step=0;SCR.tab='vibe.md';SCR.vid=null;if(!quiet)SCR.topic='';scrRender()}catch(x){scrErr(x)}}
-function scrEditor(project){DESK.win=null;deskWin();const S=$('deskScreen');S.classList.add('leaving');setTimeout(()=>{appMode('editor');S.classList.remove('leaving');if(PROJ.name===project)return;if(PROJ.name)projGo(project);else projLoad(project).catch(e=>toast('Couldn\'t open that project: '+e))},420)}
+  try{const made=await inv('series_create',{name,platform:SCR.form.platform,form:SCR.form.form});SCR.newOpen=false;await scrEnter(made,'setup')}catch(x){scrErr(x)}return}
+ if(k==='open'){await scrEnter(v,'dash');return}
+ if(k==='back'){await scrFlush();SCR.view='list';SCR.menu=false;try{SCR.list=await inv('series_list')}catch(x){}scrRender();return}
+ if(k==='menu'){SCR.menu=!SCR.menu;scrRender();return}
+ if(k==='step'||k==='prev'||k==='next'||k==='setup'){await scrFlush();SCR.menu=false;
+  if(k==='setup')SCR.step=+v||0;else if(k==='step')SCR.step=+v;else if(k==='prev')SCR.step=Math.max(0,SCR.step-1);else if(SCR.step<SCR_FILES.length-1)SCR.step++;else{await scrEnter(SCR.cur.meta.name,'dash');return}
+  SCR.mode='setup';SCR.tab=SCR_FILES[SCR.step][0];scrRender();return}
+ if(k==='newvid'){try{const id=await inv('video_create',{name:SCR.cur.meta.name});await scrOpenVideo(id)}catch(x){scrErr(x)}return}
+ if(k==='video'){await scrOpenVideo(v);return}
+ if(k==='vback'){await scrFlush();clearTimeout(SCR.tt);await vMeta();await scrEnter(SCR.cur.meta.name,'dash');return}
+ if(k==='stage'){await scrFlush();SCR.stage=v;SCR.vid.meta.stage=SCR.vid.meta.stage==='done'?'done':SCR.vid.meta.stage;scrRender();return}
+ if(k==='quick'){scrSend(STAGE_GO[SCR.stage][1]);return}
+ if(k==='send'){scrSend();return}
+ if(k==='lock'||k==='unlock'){const V=SCR.vid,st=SCR.stage,i=STAGES.findIndex(x=>x[0]===st);await scrFlush();
+  if(k==='unlock'){V.meta.locked[st]=false;V.meta.stage=st}
+  else{V.meta.locked[st]=true;if(st==='idea'&&!V.meta.title.trim()){const t=(V.docs.idea.match(/^\s*#\s+(.+)$/m)||[])[1];if(t)V.meta.title=t.trim().slice(0,90)}
+   if(i<STAGES.length-1){V.meta.stage=STAGES[i+1][0];SCR.stage=V.meta.stage}else V.meta.stage='done'}
+  await vMeta();scrRender();return}}
+async function scrEnter(name,mode){try{SCR.cur=await inv('series_open',{name});SCR.view='series';SCR.mode=mode||'dash';SCR.step=0;SCR.tab='vibe.md';SCR.vid=null;SCR.menu=false;
+  if(SCR.mode==='dash')SCR.videos=await inv('video_list',{name});scrRender()}catch(x){scrErr(x)}}
 /* project screen */
 async function projShow(){const S=$('projScreen');let list=[];
  try{list=await inv('project_list')}catch(e){toast('Couldn\'t list projects: '+e)}
