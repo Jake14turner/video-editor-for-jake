@@ -1,6 +1,7 @@
 mod audio;
 mod codex;
 mod projects;
+mod scripting;
 mod sfx;
 mod speed;
 
@@ -1913,6 +1914,14 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            scripting::series_list,
+            scripting::series_create,
+            scripting::series_open,
+            scripting::series_read_video,
+            scripting::series_write,
+            scripting::series_ideas,
+            scripting::series_pick,
+            scripting::usage_snapshot,
             projects::project_list,
             projects::project_create,
             projects::project_open,
