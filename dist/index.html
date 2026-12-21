@@ -2532,9 +2532,14 @@ const dv=document.createElement('canvas'),dg=dv.getContext('2d'),R={x:0,y:0,w:1,
 /* the picture, centred on black */
 function blit(){const w=Math.min(3840,Math.max(pv.width,Math.round(pv.height*16/9))),h=Math.round(w*9/16);const grew=dv.width!==w||dv.height!==h;if(grew){dv.width=w;dv.height=h}
  const fit=Math.min(w/pv.width,h/pv.height),boxed=Math.abs(pv.width/pv.height-16/9)>.01,k=boxed?fit*.93:fit,pw=Math.round(pv.width*k),ph=Math.round(pv.height*k),x=Math.round((w-pw)/2),y=Math.round((h-ph)/2);
- R.x=x;R.y=y;R.w=pw;R.h=ph;dg.fillStyle='#000';dg.fillRect(0,0,w,h);dg.drawImage(pv,x,y,pw,ph);
+ R.x=x;R.y=y;R.w=pw;R.h=ph;dg.fillStyle='#000';dg.fillRect(0,0,w,h);
+ if(boxed){dg.save();dg.shadowColor='rgba(255,140,40,.5)';dg.shadowBlur=h/28;dg.fillStyle='#000';dg.fillRect(x,y,pw,ph);dg.restore()}
+ dg.drawImage(pv,x,y,pw,ph);
  /* the line goes just outside the picture, never over it; it is only on screen, not in the export */
- if(boxed){const t=Math.max(3,Math.round(h/220));dg.strokeStyle='#ff9d42';dg.lineWidth=t;dg.strokeRect(x-t/2,y-t/2,pw+t,ph+t)}return grew}
+ if(boxed){const t=Math.max(2,Math.round(h/300)),o=t*2.5,L=Math.round(Math.min(pw,ph)*.09),a=x-o,b=y-o,c=x+pw+o,d=y+ph+o;dg.save();
+  dg.strokeStyle='rgba(255,157,66,.2)';dg.lineWidth=Math.max(1,t/2);dg.strokeRect(a,b,c-a,d-b);
+  dg.strokeStyle='#ffb457';dg.lineWidth=t;dg.lineCap='round';dg.lineJoin='round';dg.shadowColor='rgba(255,150,60,.9)';dg.shadowBlur=t*5;dg.beginPath();
+  [[a,b,1,1],[c,b,-1,1],[c,d,-1,-1],[a,d,1,-1]].forEach(([px,py,sx,sy])=>{dg.moveTo(px+sx*L,py);dg.lineTo(px,py);dg.lineTo(px,py+sy*L)});dg.stroke();dg.restore()}return grew}
 blit();
 /* kept as raw RGBA on purpose: an sRGB texture makes the browser copy the canvas through the processor on every frame */
 const tex=new THREE.CanvasTexture(dv);tex.generateMipmaps=false;tex.minFilter=tex.magFilter=THREE.LinearFilter;
@@ -2635,28 +2640,8 @@ const xToGlow=x=>SL_MIN+Math.max(0,Math.min(1,(x+SLW/2-SL_PAD)/(SLW-2*SL_PAD)))*
 let glowKX=glowToX(window.__glow!=null?window.__glow:1),glowKXView=glowKX,glowDrag=false;
 glowKnob.position.x=glowKX;
 function glowSetFromEvent(e){const r=renderer.domElement.getBoundingClientRect();ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,cam);const o=ray.ray.origin,d=ray.ray.direction,pz=slideGroup.position.z;if(Math.abs(d.z)<1e-5)return;const t=(pz-o.z)/d.z,wx=o.x+d.x*t,lx=Math.max(-SLW/2+SL_PAD,Math.min(SLW/2-SL_PAD,wx-slideGroup.position.x));glowKX=lx;window.__glow=xToGlow(lx)}
-/* ---------- second monitor: the same size as the main one at 16:9, its right
-   edge flush against the main monitor's left edge and angled in toward the
-   camera. It can host the Media/Effects/Scripts panel as a projected screen
-   (click again, or the on-screen button, to send the panel back). ---------- */
-const W2=H*16/9,M2_ANGLE=.5;let M2_MID_X=0;
-const mon2=new THREE.Group();mon2.rotation.y=M2_ANGLE;scene.add(mon2);
-const idleTex=ctex(960,540,(g,w,h)=>{g.fillStyle='#07070a';g.fillRect(0,0,w,h);g.textAlign='center';g.fillStyle='rgba(255,255,255,.16)';g.font='700 40px system-ui,sans-serif';g.fillText('LIT STUDIO',w/2,h/2-8);g.fillStyle='rgba(255,180,87,.55)';g.font='600 18px system-ui,sans-serif';g.fillText('click to use as a panel',w/2,h/2+28)});
-const vm2=add(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:idleTex,toneMapped:false,fog:false}),0,0,.012,mon2);vm2.scale.set(W2,H,1);
-{const t=.045,tb=.09,bot=-H/2-tb,nh=bot-(DESK+.035);
- add(B(W2+.12,H+.12,.1),bezM,0,0,-.05,mon2);
- add(B(W2+2*t,t,.03),bezM,0,H/2+t/2,0,mon2);add(B(W2+2*t,tb,.03),bezM,0,-H/2-tb/2,0,mon2);
- add(B(t,H,.03),bezM,-(W2/2+t/2),0,0,mon2);add(B(t,H,.03),bezM,W2/2+t/2,0,0,mon2);
- add(B(.2,nh,.06),metal,0,bot-nh/2,-.14,mon2);add(RB(1.25,.04,.6,.018),metal,0,DESK+.022,-.12,mon2);}
-/* aw is the main screen's width, which changes with the frame shape */
-function placeMon2(aw){const edge=-(aw/2+.06),half=W2/2+.06;mon2.position.set(edge-Math.cos(M2_ANGLE)*half,0,Math.sin(M2_ANGLE)*half);M2_MID_X=mon2.position.x*.55}
-const mon2Objs=[vm2];
-let monUI=false,monUILastStyle='',monUIPxW=960,monUIPxH=540;
-function setMonUI(v){if(v===monUI)return;monUI=v;const lcol=document.getElementById('lcol'),topEl=document.getElementById('top'),monScreen=document.getElementById('monUIScreen');
- if(v){if(topEl.classList.contains('nomedia')&&!topEl.classList.contains('fx-on')&&!topEl.classList.contains('scr-on')&&!topEl.classList.contains('snd-on')){topEl.classList.remove('nomedia');document.getElementById('bMp').setAttribute('aria-pressed','true')}topEl.classList.add('monDocked');stage.classList.add('monui');lcol.classList.add('monDocked');monScreen.style.width=monUIPxW+'px';monScreen.style.height=monUIPxH+'px';monScreen.appendChild(lcol);monScreen.classList.add('on')}
- else{monScreen.classList.remove('on');topEl.classList.remove('monDocked');stage.classList.remove('monui');lcol.classList.remove('monDocked');topEl.insertBefore(lcol,document.getElementById('s1'))}}
-document.getElementById('monBack').onclick=()=>setMonUI(false);
-const mon2Corner=new THREE.Vector3();
+const M2_MID_X=0,mon2Objs=[];let monUI=false;
+
 /* Solve the 3x3 planar homography (8 DOF, h33 normalized to 1) mapping 4
    source points to 4 destination points. A perspective projection of a
    flat rectangle is always exactly expressible this way, so this is not
@@ -2675,16 +2660,7 @@ function solveHomography(src,dst){
  return b}
 function cssMatrix3dFromHomography(h){
  return 'matrix3d('+[h[0],h[3],0,h[6], h[1],h[4],0,h[7], 0,0,1,0, h[2],h[5],0,1].join(',')+')'}
-function placeMonUI(){if(!monUI)return;const r=renderer.domElement.getBoundingClientRect();
- const dst=[];
- for(const[lx,ly]of[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]]){vm2.localToWorld(mon2Corner.set(lx,ly,0));mon2Corner.project(cam);
-  dst.push([(mon2Corner.x+1)/2*r.width,(1-mon2Corner.y)/2*r.height]);mon2Corner.set(lx,ly,0)}
- const w=monUIPxW,h=monUIPxH;
- const src=[[0,h],[w,h],[w,0],[0,0]]; // DOM box corners in the same winding as [-.5,-.5]..[-.5,.5] above
- const hm=solveHomography(src,dst);
- const style=cssMatrix3dFromHomography(hm);
- const monScreen=document.getElementById('monUIScreen');
- if(style!==monUILastStyle){monScreen.style.transform=style;monUILastStyle=style}}
+
 addEventListener('pointermove',e=>{if(glowDrag)glowSetFromEvent(e)});
 addEventListener('pointerup',()=>{glowDrag=false});
 /* wall decor: framed print and a floating shelf */
@@ -2721,7 +2697,7 @@ composer.addPass(new RenderPass(scene,cam));const bloom=new UnrealBloomPass(new 
 function fit(){const th=Math.tan(THREE.MathUtils.degToRad(cam.fov/2)),aw=aspect*H;const visH=Math.max(H*1.2,(aw*1.05)/cam.aspect);dist=visH/(2*th);cy=-(visH-H)*.2}
 function layout(){const aw=aspect*H,t=.045,tb=.09;vm.scale.set(aw,H,1);aura.scale.set(aw*1.9,H*2.1,1);slab.scale.set(aw+.12,H+.12,.1);
  fT.scale.set(aw+2*t,t,.03);fT.position.set(0,H/2+t/2,0);fB.scale.set(aw+2*t,tb,.03);fB.position.set(0,-H/2-tb/2,0);fL.scale.set(t,H,.03);fL.position.set(-(aw/2+t/2),0,0);fR.scale.set(t,H,.03);fR.position.set(aw/2+t/2,0,0);
- const bot=-H/2-tb;led.position.set(0,bot+.045,.02);const nh=bot-(DESK+.035);neck.scale.set(1,nh/.4,1);neck.position.set(0,bot-nh/2,-.14);fit();placeMon2(aw);
+ const bot=-H/2-tb;led.position.set(0,bot+.045,.02);const nh=bot-(DESK+.035);neck.scale.set(1,nh/.4,1);neck.position.set(0,bot-nh/2,-.14);fit();
  slideGroup.position.set(-aw/2+SLW/2+.05,bot-SLH/2,.06);
  fsPxW=960;fsPxH=Math.round(fsPxW*H/aw);fsEl.style.width=fsPxW+'px';fsEl.style.height=fsPxH+'px'}
 let pendW=0,pendH=0,needResize=false;
@@ -2783,11 +2759,11 @@ function tick(now){requestAnimationFrame(tick);if(document.hidden)return;if(need
  aura.material.color.copy(lift(smp.a,tc));aura.material.opacity=(.05+Lm*.2)*gw;
  const moving=needDraw||Math.abs(tl[0]-mx)+Math.abs(tl[1]-my)>.002||Math.abs(zt-zc)>.0008||Math.abs(m2Tgt-m2Bias)>.002||Math.abs((zc>=1?fx:0)-ffx)+Math.abs((zc>=1?fy:cy)-ffy)>.002||Math.abs((lamp.on?1:0)-lamp.k)>.004||Math.abs(glowKX-glowKXView)>.0005||['l','r','t','b','a'].some(n=>Math.abs(smp[n].r-tgtC[n].r)+Math.abs(smp[n].g-tgtC[n].g)+Math.abs(smp[n].b-tgtC[n].b)>.006);
  if(!moving&&now-drawn<32)return;needDraw=false;drawn=now;
- composer.render();placeFsScreen();placeMonUI()}
+ composer.render();placeFsScreen()}
 requestAnimationFrame(tick);
 renderer.domElement.addEventListener('pointermove',e=>{const r=renderer.domElement.getBoundingClientRect();ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,cam);if(glowDrag){glowSetFromEvent(e);tip.style.display='none';renderer.domElement.style.cursor='pointer';return}lamp.hover=ray.intersectObjects(lampObjs,false).length>0;const overMode=ray.intersectObjects(modeObjs,false).length>0,overGlow=ray.intersectObjects(glowObjs,false).length>0,overMon2=ray.intersectObjects(mon2Objs,false).length>0;overMon2Live=overMon2;renderer.domElement.style.cursor=(lamp.hover||overMode||overGlow||overMon2)?'pointer':'';if(overMon2){tip.textContent=monUI?'Send panel back to the desk':'Use this monitor as a panel';tip.style.display='block';tip.style.left=Math.min(e.clientX-r.left+14,r.width-250)+'px';tip.style.top=(e.clientY-r.top-34)+'px'}else if(overGlow){tip.textContent='Screen glow • drag to adjust';tip.style.display='block';tip.style.left=Math.min(e.clientX-r.left+14,r.width-250)+'px';tip.style.top=(e.clientY-r.top-34)+'px'}else if(lamp.hover){tip.textContent=tipText();tip.style.display='block';tip.style.left=Math.min(e.clientX-r.left+14,r.width-250)+'px';tip.style.top=(e.clientY-r.top-34)+'px'}else if(overMode){tip.textContent='Switch to a simple view';tip.style.display='block';tip.style.left=Math.min(e.clientX-r.left+14,r.width-250)+'px';tip.style.top=(e.clientY-r.top-34)+'px'}else tip.style.display='none'});
 renderer.domElement.addEventListener('pointerleave',()=>{lamp.hover=false;overMon2Live=false;tip.style.display='none'});
-renderer.domElement.addEventListener('pointerdown',e=>{const r=renderer.domElement.getBoundingClientRect();ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,cam);if(ray.intersectObjects(glowObjs,false).length){glowDrag=true;glowSetFromEvent(e);return}if(ray.intersectObjects(mon2Objs,false).length){setMonUI(!monUI);tip.textContent=monUI?'Send panel back to the desk':'Use this monitor as a panel';return}if(ray.intersectObjects(lampObjs,false).length){nextLamp();tip.textContent=tipText();return}if(ray.intersectObjects(modeObjs,false).length){stage.classList.add('basic');return}const h=ray.intersectObject(vm)[0];if(h&&h.uv&&window.__pick){const x=(h.uv.x*dv.width-R.x)/R.w,y=((1-h.uv.y)*dv.height-R.y)/R.h;if(x>=0&&x<=1&&y>=0&&y<=1)window.__pick(x,y)}});
+renderer.domElement.addEventListener('pointerdown',e=>{const r=renderer.domElement.getBoundingClientRect();ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ndc,cam);if(ray.intersectObjects(glowObjs,false).length){glowDrag=true;glowSetFromEvent(e);return}if(ray.intersectObjects(lampObjs,false).length){nextLamp();tip.textContent=tipText();return}if(ray.intersectObjects(modeObjs,false).length){stage.classList.add('basic');return}const h=ray.intersectObject(vm)[0];if(h&&h.uv&&window.__pick){const x=(h.uv.x*dv.width-R.x)/R.w,y=((1-h.uv.y)*dv.height-R.y)/R.h;if(x>=0&&x<=1&&y>=0&&y<=1)window.__pick(x,y)}});
 window.Lit3D={resized(){blit();tex.dispose();tex.needsUpdate=true;sDirty=needDraw=true},info(){return{zoom:zc,zt,lampOn:lamp.on,cam:cam.position.toArray(),modeBtnPx:(()=>{const v=led.getWorldPosition(new THREE.Vector3()).project(cam),r=renderer.domElement.getBoundingClientRect();return[r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height]})(),lampPx:(()=>{const v=segs[Math.floor(NSEG/2)].mesh.getWorldPosition(new THREE.Vector3()).project(cam),r=renderer.domElement.getBoundingClientRect();return[r.left+(v.x+1)/2*r.width,r.top+(1-v.y)/2*r.height]})()}},touch(){if(blit())tex.dispose();tex.needsUpdate=true;sDirty=needDraw=true},setAspect(){this.touch()}};
 stage.classList.remove('no3d');
 }catch(e){console.warn('3D preview unavailable, using the flat preview',e);stage.classList.add('no3d')}
