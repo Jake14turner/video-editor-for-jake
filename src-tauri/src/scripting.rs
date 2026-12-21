@@ -7,11 +7,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::Manager;
 
 /// The files every series starts with, and what each one is for.
-const SERIES_FILES: [(&str, &str); 6] = [
+pub(crate) const SERIES_FILES: [(&str, &str); 6] = [
     ("vibe.md", "# Vibe\n\nHow every video in this series looks, sounds and feels: tone, pacing, colours, the narrator's voice, what to avoid.\n\n"),
     ("ideas.md", "# Ideas\n\nTopics and angles for this series. Picked ideas are marked below with a link to their notes.\n\n"),
     ("script.md", "# Scripting\n\nHow scripts are written for this series: structure, hook style, length, reading level.\n\n"),
@@ -51,7 +52,7 @@ fn series_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(root)
 }
 
-fn series_dir(app: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
+pub(crate) fn series_dir(app: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
     let c = crate::projects::clean(name);
     if c.is_empty() || c != name {
         return Err(format!("\"{}\" isn't a usable series name.", name));
@@ -64,7 +65,7 @@ fn read_meta(dir: &Path) -> Result<SeriesMeta, String> {
     serde_json::from_str(&s).map_err(|e| format!("The series file is damaged: {}", e))
 }
 
-fn write_atomic(path: &Path, body: &str) -> Result<(), String> {
+pub(crate) fn write_atomic(path: &Path, body: &str) -> Result<(), String> {
     let part = path.with_extension("part");
     fs::write(&part, body).and_then(|_| fs::rename(&part, path)).map_err(|e| format!("Couldn't save {}: {}", path.display(), e))
 }
@@ -250,7 +251,73 @@ fn series_context(dir: &Path) -> String {
             s.push_str(&format!("=== SERIES FILE: {} ===\n{}\n\n", file, body.trim()));
         }
     }
+    let refs = read_refs(dir);
+    if !refs.is_empty() {
+        s.push_str("=== REFERENCE SCRIPTS: videos the creator likes. Emulate their structure, pacing and style; never copy their lines. ===\n\n");
+        let mut used = 0;
+        for r in refs {
+            let body: String = r.body.chars().take(12_000).collect();
+            used += body.len();
+            if used > 60_000 {
+                break;
+            }
+            s.push_str(&format!("--- REFERENCE: {} ---\n{}\n\n", if r.title.trim().is_empty() { "Untitled" } else { r.title.trim() }, body.trim()));
+        }
+    }
     s
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct RefScript {
+    pub(crate) id: String,
+    #[serde(default)]
+    pub(crate) title: String,
+    #[serde(default)]
+    pub(crate) body: String,
+    #[serde(default)]
+    pub(crate) created: u64,
+}
+
+pub(crate) fn read_refs(dir: &Path) -> Vec<RefScript> {
+    let mut v: Vec<RefScript> = fs::read_dir(dir.join("references"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| serde_json::from_str(&fs::read_to_string(e.path()).ok()?).ok())
+        .collect();
+    v.sort_by(|a, b| b.created.cmp(&a.created));
+    v
+}
+
+#[tauri::command]
+pub fn ref_list(app: tauri::AppHandle, name: String) -> Result<Vec<RefScript>, String> {
+    Ok(read_refs(&series_dir(&app, &name)?))
+}
+
+#[tauri::command]
+pub fn ref_save(app: tauri::AppHandle, name: String, id: Option<String>, title: String, body: String) -> Result<String, String> {
+    if body.trim().is_empty() {
+        return Err("Paste the script first.".into());
+    }
+    let dir = series_dir(&app, &name)?.join("references");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let id = match id {
+        Some(i) if !i.is_empty() && i.chars().all(|c| c.is_ascii_alphanumeric()) => i,
+        _ => format!("r{}", crate::now_ms()),
+    };
+    let old = fs::read_to_string(dir.join(format!("{}.json", id))).ok().and_then(|t| serde_json::from_str::<RefScript>(&t).ok());
+    let r = RefScript { id: id.clone(), title: title.trim().to_string(), body, created: old.map(|o| o.created).unwrap_or_else(|| secs(SystemTime::now())) };
+    write_atomic(&dir.join(format!("{}.json", id)), &serde_json::to_string(&r).unwrap_or_default())?;
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn ref_delete(app: tauri::AppHandle, name: String, id: String) -> Result<(), String> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err("Not a reference.".into());
+    }
+    let f = series_dir(&app, &name)?.join("references").join(format!("{}.json", id));
+    fs::remove_file(&f).map_err(|e| format!("Couldn't delete it: {}", e))
 }
 
 /// One turn of the chat on a video screen. The AI sees the six series files, the
@@ -273,8 +340,8 @@ pub async fn video_chat(
         let meta = read_meta(&sdir)?;
         let (label, how) = match stage.as_str() {
             "idea" => ("idea", "Chat with the creator to find this video's idea. When they ask for ideas, pitch a few as a short numbered list in your message and leave the document alone. Once they settle on one (or you are refining the chosen one), write it into the document as Markdown: a first line \"# Title\", then Hook, Angle and Why it works, each a line or two."),
-            "script" => ("script", "Write and refine the script for the locked idea, following the series' scripting notes and vibe. The document is the whole script as Markdown: short section labels and the words to be said."),
-            "shotlist" => ("shot list", "Write and refine the shot list that goes under the locked script, following the series' shot list and animation notes. The document is a numbered list: each shot names the script line it covers, what is on screen and any animation or camera move."),
+            "script" => ("script", "Write and refine the script for the locked idea, following the series' scripting notes and vibe. The document is the whole script and nothing else. Break it into sections, each opened by a line '# Section name' named for what that part is (for example Hook, Question 1, Mechanic, Crafting the sticks), with the words to be said under it, one spoken line per line. No other formatting."),
+            "shotlist" => ("shot list", "Write and refine the shot list that goes under the locked script, following the series' shot list and animation notes. The document is only a numbered list, one number per line of the script, in order, with no headings or other text. Each numbered line is that script line, word for word, in double quotes, and nothing else. Under it list everything that is on screen while the line is said, as many items as it needs, each tagged [Footage] (something the creator records in game) or [Animation] (something generated), in exactly this shape:\n\n1. \"the script line\"\n   - [Footage] short name of the shot\n     - Record: exactly what to record\n     - Framing: how it is framed\n     - Time: rough length, like ~3s\n     - Audio: what is heard (voiceover, game sound, music, sound effects)\n     - Notes: anything else worth knowing\n   - [Animation] short name of the animation\n     - Show: precisely what appears, its style, how it moves, and when it starts and ends\n     - Time: rough length\n\nKeep each detail on its own line."),
             _ => return Err("Unknown stage.".into()),
         };
         let mut earlier = String::new();
@@ -332,10 +399,71 @@ pub async fn video_chat(
     .await
 }
 
+/// A video link in, its spoken script out. The audio is fetched into a temporary folder,
+/// transcribed on this computer, and the folder is deleted before this returns.
+#[derive(Serialize)]
+pub struct LinkScript {
+    title: String,
+    body: String,
+}
+
+#[tauri::command]
+pub async fn ref_from_link(app: tauri::AppHandle, url: String) -> Result<LinkScript, String> {
+    let url = url.trim().to_string();
+    if !(url.starts_with("https://") || url.starts_with("http://")) || url.chars().any(|c| c.is_whitespace()) {
+        return Err("Paste the full link, starting with https://".into());
+    }
+    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    crate::off_main(move || {
+        if !crate::have_ffmpeg() {
+            return Err("ffmpeg must be installed to transcribe (e.g. `winget install Gyan.FFmpeg`).".into());
+        }
+        let work = data.join(format!("ref-dl-{}", crate::now_ms()));
+        fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+        let result = (|| -> Result<LinkScript, String> {
+            let mut cmd = match crate::tool_command("yt-dlp") {
+                Ok(c) => c,
+                Err(_) => {
+                    let mut c = crate::tool_command("uvx").map_err(|_| "Couldn't find yt-dlp or uv to fetch the audio. Install one (e.g. `winget install astral-sh.uv`).".to_string())?;
+                    c.arg("yt-dlp");
+                    c
+                }
+            };
+            cmd.args(["-f", "ba/b", "--no-playlist", "--no-warnings", "--print", "title", "--no-simulate", "-o"])
+                .arg(work.join("a.%(ext)s"))
+                .arg("--")
+                .arg(&url)
+                .current_dir(&work);
+            let ran = crate::run_with_timeout(cmd, None, Duration::from_secs(300), "yt-dlp")?;
+            if !ran.ok {
+                let why = ran.stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("it didn't say why");
+                return Err(format!("Couldn't get that video: {}", why.chars().take(220).collect::<String>()));
+            }
+            let title = ran.stdout.lines().next().unwrap_or("").trim().to_string();
+            let audio = fs::read_dir(&work)
+                .map_err(|e| e.to_string())?
+                .flatten()
+                .map(|e| e.path())
+                .find(|p| p.file_name().map(|n| n.to_string_lossy().starts_with("a.") && !n.to_string_lossy().ends_with(".part")).unwrap_or(false))
+                .ok_or("The download didn't produce any audio.")?;
+            let model = crate::ensure_whisper_model(&data.join("models"))?;
+            let segs = crate::transcribe(&audio, &work, &model)?;
+            let body = segs.into_iter().map(|(_, _, t)| t).collect::<Vec<_>>().join("\n");
+            if body.trim().is_empty() {
+                return Err("No speech found in that video.".into());
+            }
+            Ok(LinkScript { title, body })
+        })();
+        let _ = fs::remove_dir_all(&work);
+        result
+    })
+    .await
+}
+
 /* ---------------------------- usage ---------------------------- */
 
-#[derive(Serialize, Default)]
-pub struct CodexLimit {
+#[derive(Serialize, Default, Clone)]
+pub struct Limit {
     used_percent: f64,
     window_minutes: u64,
     resets_at: u64,
@@ -343,132 +471,118 @@ pub struct CodexLimit {
 
 #[derive(Serialize, Default)]
 pub struct Usage {
-    /// Codex's own 5-hour and weekly limits, as its last session logged them.
-    codex_five_hour: Option<CodexLimit>,
-    codex_week: Option<CodexLimit>,
-    codex_plan: Option<String>,
-    codex_seen: u64,
-    /// Tokens Claude Code used in the last five hours, from its local logs.
-    claude_tokens_5h: u64,
-    claude_tokens_today: u64,
-    claude_found: bool,
+    five_hour: Option<Limit>,
+    week: Option<Limit>,
+    plan: Option<String>,
 }
 
-fn home() -> Option<PathBuf> {
-    std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from)
-}
-
-/// Newest files under `dir` (any depth) with the given extension, newest first.
-fn newest_files(dir: &Path, ext: &str, since: SystemTime, out: &mut Vec<(SystemTime, PathBuf)>, depth: u32) {
-    if depth > 5 {
-        return;
-    }
-    for e in fs::read_dir(dir).into_iter().flatten().flatten() {
-        let p = e.path();
-        let Ok(meta) = e.metadata() else { continue };
-        if meta.is_dir() {
-            newest_files(&p, ext, since, out, depth + 1);
-        } else if p.extension().map(|x| x == ext).unwrap_or(false) {
-            if let Ok(m) = meta.modified() {
-                if m >= since {
-                    out.push((m, p));
-                }
-            }
-        }
-    }
-}
-
-fn limit_of(v: &serde_json::Value) -> Option<CodexLimit> {
-    Some(CodexLimit {
-        used_percent: v.get("used_percent")?.as_f64()?,
-        window_minutes: v.get("window_minutes").and_then(|x| x.as_u64()).unwrap_or(0),
-        resets_at: v.get("resets_at").and_then(|x| x.as_u64()).unwrap_or(0),
-    })
-}
-
+/// Asks the Codex app server for the account's limits, the same numbers Codex itself shows.
 fn codex_usage(u: &mut Usage) {
-    let Some(h) = home() else { return };
-    let mut files = Vec::new();
-    newest_files(&h.join(".codex").join("sessions"), "jsonl", SystemTime::now() - Duration::from_secs(14 * 86400), &mut files, 0);
-    files.sort_by(|a, b| b.0.cmp(&a.0));
-    for (mt, p) in files.into_iter().take(6) {
-        let Ok(text) = fs::read(&p) else { continue };
-        let text = String::from_utf8_lossy(&text);
-        let Some(line) = text.lines().rev().find(|l| l.contains("\"rate_limits\":{\"limit_id\"")) else { continue };
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
-        let Some(rl) = v.pointer("/payload/rate_limits") else { continue };
-        u.codex_five_hour = rl.get("primary").and_then(limit_of);
-        u.codex_week = rl.get("secondary").and_then(limit_of);
-        u.codex_plan = rl.get("plan_type").and_then(|x| x.as_str()).map(String::from);
-        u.codex_seen = secs(mt);
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+    let Ok(mut cmd) = crate::codex::codex_command() else { return };
+    cmd.arg("app-server").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let Ok(mut child) = cmd.spawn() else { return };
+    let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        let _ = child.kill();
         return;
-    }
-}
-
-/// ISO-8601 UTC prefix ("2026-12-20T05:00") for a unix time, without a date library.
-fn iso_minute(t: u64) -> String {
-    let days = (t / 86400) as i64;
-    let rem = t % 86400;
-    let z = days + 719468;
-    let era = z.div_euclid(146097);
-    let doe = z.rem_euclid(146097);
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = if m <= 2 { y + 1 } else { y };
-    format!("{:04}-{:02}-{:02}T{:02}:{:02}", y, m, d, rem / 3600, (rem % 3600) / 60)
-}
-
-fn claude_usage(u: &mut Usage) {
-    let Some(h) = home() else { return };
-    let root = h.join(".claude").join("projects");
-    if !root.is_dir() {
-        return;
-    }
-    u.claude_found = true;
-    let now = secs(SystemTime::now());
-    let since = SystemTime::now() - Duration::from_secs(24 * 3600);
-    let mut files = Vec::new();
-    newest_files(&root, "jsonl", since, &mut files, 0);
-    let cut5 = iso_minute(now.saturating_sub(5 * 3600));
-    let cut_day = iso_minute(now.saturating_sub(24 * 3600));
-    let mut seen = std::collections::HashSet::new();
-    for (_, p) in files {
-        let Ok(bytes) = fs::read(&p) else { continue };
-        for line in String::from_utf8_lossy(&bytes).lines() {
-            if !line.contains("\"usage\":{") || !line.contains("\"assistant\"") {
-                continue;
-            }
-            let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
-            let Some(ts) = v.get("timestamp").and_then(|x| x.as_str()) else { continue };
-            if ts < cut_day.as_str() {
-                continue;
-            }
-            // Streaming writes the same message more than once.
-            if let Some(id) = v.pointer("/message/id").and_then(|x| x.as_str()) {
-                if !seen.insert(id.to_string()) {
-                    continue;
-                }
-            }
-            let g = |k: &str| v.pointer(&format!("/message/usage/{}", k)).and_then(|x| x.as_u64()).unwrap_or(0);
-            let n = g("input_tokens") + g("output_tokens") + g("cache_creation_input_tokens");
-            u.claude_tokens_today += n;
-            if ts >= cut5.as_str() {
-                u.claude_tokens_5h += n;
+    };
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                break;
             }
         }
+    });
+    let _ = writeln!(stdin, "{}", r#"{"id":1,"method":"initialize","params":{"clientInfo":{"name":"lit-studio","title":"Lit Studio","version":"0.1"}}}"#);
+    let _ = writeln!(stdin, "{}", r#"{"method":"initialized"}"#);
+    let _ = writeln!(stdin, "{}", r#"{"id":2,"method":"account/rateLimits/read"}"#);
+    let _ = stdin.flush();
+    let deadline = std::time::Instant::now() + Duration::from_secs(12);
+    while let Some(left) = deadline.checked_duration_since(std::time::Instant::now()) {
+        let Ok(line) = rx.recv_timeout(left) else { break };
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
+        if v.get("id").and_then(|x| x.as_u64()) != Some(2) {
+            continue;
+        }
+        if let Some(rl) = v.pointer("/result/rateLimits") {
+            let lim = |k: &str| {
+                let l = rl.get(k)?;
+                Some(Limit {
+                    used_percent: l.get("usedPercent")?.as_f64()?,
+                    window_minutes: l.get("windowDurationMins").and_then(|x| x.as_u64()).unwrap_or(0),
+                    resets_at: l.get("resetsAt").and_then(|x| x.as_u64()).unwrap_or(0),
+                })
+            };
+            u.five_hour = lim("primary");
+            u.week = lim("secondary");
+            u.plan = rl.get("planType").and_then(|x| x.as_str()).map(String::from);
+        }
+        break;
+    }
+    drop(stdin);
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Claude Code reports the account's 5-hour and weekly use as part of any run, so one tiny
+/// Haiku call is enough to read it. The answer is kept for a minute and a half.
+fn claude_usage(u: &mut Usage, force: bool) {
+    static CACHE: OnceLock<std::sync::Mutex<Option<(std::time::Instant, Option<Limit>, Option<Limit>)>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(None));
+    if !force {
+        if let Some((at, a, b)) = cache.lock().ok().and_then(|g| g.clone()) {
+            if at.elapsed() < Duration::from_secs(90) {
+                u.five_hour = a;
+                u.week = b;
+                return;
+            }
+        }
+    }
+    let Ok(mut cmd) = crate::tool_command("claude") else { return };
+    let dir = std::env::temp_dir().join(format!("lit-usage-{}", crate::now_ms()));
+    if fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    cmd.args(["-p", "--model", "haiku", "--output-format", "stream-json", "--verbose"]).current_dir(&dir);
+    let ran = crate::run_with_timeout(cmd, Some("Say hi.".into()), Duration::from_secs(60), "Claude Code");
+    let _ = fs::remove_dir_all(&dir);
+    let Ok(ran) = ran else { return };
+    let Some(info) = ran
+        .stdout
+        .lines()
+        .filter(|l| l.contains("rate_limit_event"))
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .last()
+        .and_then(|v| v.get("rate_limit_info").cloned())
+    else {
+        return;
+    };
+    let lim = |k: &str, mins: u64| {
+        let w = info.pointer(&format!("/unifiedWindows/{}", k))?;
+        Some(Limit {
+            used_percent: w.get("utilization")?.as_f64()? * 100.0,
+            window_minutes: mins,
+            resets_at: w.get("resetsAt").and_then(|x| x.as_u64()).unwrap_or(0),
+        })
+    };
+    u.five_hour = lim("five_hour", 300);
+    u.week = lim("seven_day", 10080);
+    if let Ok(mut g) = cache.lock() {
+        *g = Some((std::time::Instant::now(), u.five_hour.clone(), u.week.clone()));
     }
 }
 
 #[tauri::command]
-pub async fn usage_snapshot() -> Result<Usage, String> {
-    crate::off_main(|| {
+pub async fn usage_snapshot(agent: Option<String>, force: Option<bool>) -> Result<Usage, String> {
+    crate::off_main(move || {
         let mut u = Usage::default();
-        codex_usage(&mut u);
-        claude_usage(&mut u);
+        if agent.as_deref() == Some("codex") {
+            codex_usage(&mut u);
+        } else {
+            claude_usage(&mut u, force == Some(true));
+        }
         Ok(u)
     })
     .await

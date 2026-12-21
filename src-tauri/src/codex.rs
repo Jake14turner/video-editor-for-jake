@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// `codex` on PATH, or the standalone CLI the Codex app keeps in ~/.codex.
-fn codex_command() -> Result<std::process::Command, String> {
+pub(crate) fn codex_command() -> Result<std::process::Command, String> {
     if let Ok(c) = crate::tool_command("codex") {
         return Ok(c);
     }

@@ -1,5 +1,6 @@
 mod audio;
 mod codex;
+mod flow;
 mod projects;
 mod scripting;
 mod sfx;
@@ -1923,7 +1924,20 @@ pub fn run() {
             scripting::video_open,
             scripting::video_write,
             scripting::video_chat,
+            scripting::ref_list,
+            scripting::ref_save,
+            scripting::ref_delete,
+            scripting::ref_from_link,
             scripting::usage_snapshot,
+            flow::video_to_project,
+            flow::wf_load,
+            flow::wf_save,
+            flow::project_brief,
+            flow::fs_list_media,
+            flow::project_import_path,
+            flow::tts_voices,
+            flow::tts_generate,
+            flow::flow_sources,
             projects::project_list,
             projects::project_create,
             projects::project_open,

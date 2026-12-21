@@ -35,7 +35,7 @@ pub(crate) fn clean(name: &str) -> String {
     if reserved { format!("_{}", s) } else { s }
 }
 
-fn project_dir(app: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
+pub(crate) fn project_dir(app: &tauri::AppHandle, name: &str) -> Result<PathBuf, String> {
     let c = clean(name);
     if c.is_empty() || c != name {
         return Err(format!("\"{}\" isn't a usable project name.", name));
@@ -48,6 +48,7 @@ pub struct ProjectInfo {
     name: String,
     modified: u64,
     thumb: Option<String>,
+    series: Option<String>,
 }
 
 #[tauri::command]
@@ -71,7 +72,11 @@ pub async fn project_list(app: tauri::AppHandle) -> Result<Vec<ProjectInfo>, Str
                 .ok()
                 .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
                 .and_then(|v| v.get("thumb").and_then(|t| t.as_str()).map(String::from));
-            out.push(ProjectInfo { name: e.file_name().to_string_lossy().to_string(), modified, thumb });
+            let series = fs::read_to_string(e.path().join("link.json"))
+                .ok()
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                .and_then(|v| v.get("series").and_then(|t| t.as_str()).map(String::from));
+            out.push(ProjectInfo { name: e.file_name().to_string_lossy().to_string(), modified, thumb, series });
         }
         out.sort_by(|a, b| b.modified.cmp(&a.modified));
         Ok(out)
