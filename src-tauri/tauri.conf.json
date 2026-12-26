@@ -10,11 +10,12 @@
     "withGlobalTauri": true,
     "windows": [
       {
+        "label": "main",
         "title": "Lit Studio",
         "url": "index.html?v=0.21.5",
         "width": 1480,
         "height": 920,
-        "minWidth": 1100,
+        "minWidth": 800,
         "minHeight": 680,
         "dragDropEnabled": false
       }

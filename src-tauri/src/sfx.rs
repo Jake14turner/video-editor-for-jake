@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 const TYPES: [&str; 7] = ["wav", "mp3", "ogg", "m4a", "aac", "flac", "opus"];
 
-fn is_sound(file: &str) -> bool {
+pub(crate) fn is_sound(file: &str) -> bool {
     Path::new(file)
         .extension()
         .and_then(|e| e.to_str())

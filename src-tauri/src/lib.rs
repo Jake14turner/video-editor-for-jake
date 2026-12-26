@@ -2,8 +2,10 @@ mod audio;
 mod codex;
 mod flow;
 mod projects;
+mod screens;
 mod scripting;
 mod sfx;
+mod sfxai;
 mod speed;
 
 use base64::Engine;
@@ -1601,6 +1603,81 @@ async fn animation_manual_generate(
     r
 }
 
+/// The stretch of the edit a planned animation covers: its in and out points, or the whole window
+/// when those are missing or too close together.
+fn clip_window(item: &PlanItem) -> (f64, f64) {
+    if item.out_t - item.in_t >= 0.6 {
+        (item.in_t, item.out_t)
+    } else {
+        (item.t_start, item.t_end.max(item.t_start + 0.6))
+    }
+}
+
+/// Whether a saved prompt asked for exactly this planned animation under this guidance.
+fn prompt_is_for(prompt: &str, guide_md: &str, item: &PlanItem) -> bool {
+    let (start, end) = clip_window(item);
+    let nframes = (((end - start) * 60.0).round() as u32).max(18);
+    prompt.contains(guide_md)
+        && prompt.contains(&format!("\nTitle: {}\n", item.title))
+        && prompt.contains(&format!("({} frames). It will be dropped on the timeline at {:.2}s in the edit.", nframes, start))
+}
+
+/// Finds renders that already finished for a plan, so an interrupted run (closed or reloaded app)
+/// picks up where it stopped. One entry per planned animation, empty when it still has to be made.
+fn recover_blocking(work: PathBuf, guide_md: String, plan: Vec<PlanItem>, since: u64) -> Vec<Option<GeneratedItem>> {
+    let mut runs: Vec<(String, String)> = fs::read_dir(&work)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let stem = e.file_name().to_string_lossy().strip_suffix("_frames")?.to_string();
+            // "anim_<started, ms>_<n>": leave out runs the creator has asked to redo.
+            let started: u64 = stem.split('_').nth(1)?.parse().ok()?;
+            if started < since {
+                return None;
+            }
+            Some((stem, fs::read_to_string(e.path().join("prompt.txt")).ok()?))
+        })
+        .collect();
+    // Stems carry the time they started, so the newest version of an animation comes first.
+    runs.sort_by(|a, b| b.0.cmp(&a.0));
+    plan.iter()
+        .map(|item| {
+            let (start, end) = clip_window(item);
+            runs.iter().filter(|(_, p)| prompt_is_for(p, &guide_md, item)).find_map(|(stem, _)| {
+                let frames = work.join(format!("{}_frames", stem));
+                let mov = work.join(format!("{}.mov", stem));
+                let webm = work.join(format!("{}.webm", stem));
+                // The reply is written when the agent is done, the WebM once the render is encoded.
+                if !(frames.join("reply.txt").is_file() && mov.is_file() && webm.is_file()) {
+                    return None;
+                }
+                let dur = media_duration(&webm).ok()?;
+                let thumb = fs::read(frames.join("thumb.jpg"))
+                    .ok()
+                    .map(|b| format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)));
+                Some(GeneratedItem {
+                    name: item.title.to_lowercase(),
+                    dur,
+                    start,
+                    color: "#ff9d42".into(),
+                    thumb,
+                    note: format!("Place at {:.2}s (main action at {:.2}s). Recovered from an earlier run.", start, item.main_action.clamp(start, end)),
+                    output_path: Some(mov.to_string_lossy().to_string()),
+                    preview_path: Some(webm.to_string_lossy().to_string()),
+                    has_alpha: true,
+                })
+            })
+        })
+        .collect()
+}
+
+#[tauri::command]
+async fn animation_recover(app: tauri::AppHandle, guide_md: String, plan: Vec<PlanItem>, since: Option<u64>) -> Result<Vec<Option<GeneratedItem>>, String> {
+    let work = renders_root(&app);
+    off_main(move || Ok(recover_blocking(work, guide_md, plan, since.unwrap_or(0)))).await
+}
+
 fn generate_blocking(
     work: PathBuf,
     guide_md: String,
@@ -1625,11 +1702,7 @@ fn generate_blocking(
         // The clip is the animation itself, inT..outT (dropped on the timeline at
         // inT); tStart..tEnd is only the window it must fit in. Fall back to the
         // window if the plan's in/out are missing or too short.
-        let (clip_start, clip_end) = if item.out_t - item.in_t >= 0.6 {
-            (item.in_t, item.out_t)
-        } else {
-            (item.t_start, item.t_end.max(item.t_start + 0.6))
-        };
+        let (clip_start, clip_end) = clip_window(item);
         let secs = clip_end - clip_start;
         let main_rel = (item.main_action - clip_start).clamp(0.0, secs);
         let nframes = ((secs * FPS as f64).round() as u32).max(18);
@@ -1903,7 +1976,23 @@ fn timeline_render_abort(id: u64) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            if let Err(e) = screens::apply(app.handle()) {
+                eprintln!("{}", e);
+            }
+            Ok(())
+        })
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                let app = window.app_handle();
+                screens::drop_window(app, window.label());
+                // The second screen doesn't outlive the main window.
+                if window.label() == "main" {
+                    if let Some(side) = app.get_webview_window("side") {
+                        let _ = side.destroy();
+                    }
+                }
+            }
             // Closing mid-copy would leave the project without that file.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if projects::busy() {
@@ -1915,6 +2004,12 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            screens::screens_get,
+            screens::screens_set,
+            screens::app_claim,
+            screens::app_release,
+            screens::app_reset,
+            screens::editor_send,
             scripting::series_list,
             scripting::series_create,
             scripting::series_open,
@@ -1938,6 +2033,7 @@ pub fn run() {
             flow::tts_voices,
             flow::tts_generate,
             flow::flow_sources,
+            flow::flow_transitions,
             projects::project_list,
             projects::project_create,
             projects::project_open,
@@ -1960,6 +2056,9 @@ pub fn run() {
             sfx::sfx_read,
             sfx::sfx_save_meta,
             sfx::sfx_delete,
+            sfxai::sfx_list_all,
+            sfxai::sfx_describe,
+            sfxai::sfx_place,
             speed::speed_render,
             speed::speed_progress,
             speed::speed_cancel,
@@ -1974,6 +2073,7 @@ pub fn run() {
             fusion_generate,
             animation_plan_generate,
             animation_generate,
+            animation_recover,
             timeline_render_begin,
             timeline_render_frame,
             timeline_render_audio,
