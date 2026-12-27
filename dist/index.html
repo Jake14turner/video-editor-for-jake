@@ -2583,7 +2583,10 @@ function sbInfo(it){return SB.info[it.rel]||(SB.info[it.rel]=(async()=>{const by
 const sbPvM=()=>{const v=parseFloat(localStorage.getItem('sbPv'));return isNaN(v)?.7:Math.max(0,Math.min(1,v))};
 const sbPvG=it=>{const mt=SB.meta[it.rel],v=mt&&mt.pv!=null?mt.pv:1;return Math.pow(sbPvM()*v,2)};
 /* raw: the tap that stands in for a clip while playing, which is heard at the clip's own level */
-async function sbPreview(it,raw){try{const{buf}=await sbInfo(it),ctx=ac();await ctx.resume();const n=ctx.createBufferSource(),g=ctx.createGain();g.gain.value=raw?1:sbPvG(it);n.buffer=buf;n.connect(g);g.connect(ctx.destination);n.start()}catch(e){toast('Couldn\'t play '+it.name+'.')}}
+const sbLive=new Set();let sbGen=0;
+/* silences every sound started from the board, including one that is still loading */
+function sbStopAll(){sbGen++;sbLive.forEach(n=>n.stop());sbLive.clear()}
+async function sbPreview(it,raw){const gen=sbGen;try{const{buf}=await sbInfo(it),ctx=ac();await ctx.resume();if(gen!==sbGen)return;const n=ctx.createBufferSource(),g=ctx.createGain();g.gain.value=raw?1:sbPvG(it);n.buffer=buf;n.connect(g);g.connect(ctx.destination);sbLive.add(n);n.onended=()=>sbLive.delete(n);n.start()}catch(e){toast('Couldn\'t play '+it.name+'.')}}
 /* the sound's copy inside this project, made the first time it is used */
 function sbMedia(it){const have=media.find(m=>m.sfx===it.rel);if(have)return Promise.resolve(have);
  return SB.adding[it.rel]||(SB.adding[it.rel]=(async()=>{const{bytes,buf}=await sbInfo(it),f=new File([bytes],it.file);
@@ -2601,7 +2604,7 @@ const sbOpen=()=>$('top').classList.contains('snd-on');
 function sbRender(){const P=$('sbp');if(!sbOpen())return;const keep=$('sbList')?$('sbList').scrollTop:0;
  if(!SB.root){P.innerHTML='<div class="ph3"><h3>Sound board</h3></div><p class="hint">Choose the folder with your sound effects.</p><button class="scPick" id="sbPick">Choose folder\u2026</button>';return}
  const crumbs=sbCrumbs(),row=file=>{const path=sbJoin(SB.path,file),mt=SB.meta[path]||{};return '<div class="sbr" data-rel="'+esc(path)+'"><button class="sbn" data-a="play" title="Click to hear, drag onto the timeline, or hover and press F">'+esc(sbAt(path).name)+'</button><button data-a="vol" class="sbv'+(mt.pv!=null&&mt.pv<1?' set':'')+'" title="Preview volume" aria-label="Preview volume">'+SBSPK+'</button><button data-a="desc" class="sbd'+(mt.desc?(mt.draft?' draft':' set'):'')+'" title="'+(mt.desc?esc((mt.draft?'Draft: ':'')+mt.desc):'Describe this sound for the AI')+'" aria-label="Describe this sound">\u270e</button><button data-a="key" class="sbk'+(mt.key?' set':'')+'" title="Number key">'+(SB.arm===path?'1–9?':mt.key||'#')+'</button><button data-a="vary" aria-pressed="'+!!mt.vary+'" title="Vary the pitch each time">~</button><button data-a="add" title="Add at the playhead">＋</button><button data-a="del" title="Delete">'+(SB.del===path?'Sure?':'✕')+'</button></div>'};
- P.innerHTML='<div class="ph3"><h3>Sound board</h3><span class="sbhd"><button class="scPick" id="sbPick">Change\u2026</button><button class="sbmore" id="sbMore" title="More" aria-label="More">\u22ef</button></span></div><div class="scCrumb">'+crumbs.map((c,i)=>i===crumbs.length-1?'<b>'+esc(c.label)+'</b>':'<button data-p="'+i+'">'+esc(c.label)+'</button><i>/</i>').join('')+'</div><div id="sbList">'
+ P.innerHTML='<div class="ph3"><h3>Sound board</h3><span class="sbhd"><button class="sbmore" id="sbStop" title="Stop all sounds" aria-label="Stop all sounds">\u25a0</button><button class="scPick" id="sbPick">Change\u2026</button><button class="sbmore" id="sbMore" title="More" aria-label="More">\u22ef</button></span></div><div class="scCrumb">'+crumbs.map((c,i)=>i===crumbs.length-1?'<b>'+esc(c.label)+'</b>':'<button data-p="'+i+'">'+esc(c.label)+'</button><i>/</i>').join('')+'</div><div id="sbList">'
   +SB.dir.folders.map(f=>'<button class="scRow" data-f="'+esc(f)+'"><i>\u{1F4C1}</i><b>'+esc(f)+'</b></button>').join('')+SB.dir.files.map(row).join('')
   +(SB.dir.folders.length||SB.dir.files.length?'':'<p class="scEmpty">Empty folder.</p>')+'</div><div class="sbf">'+(SB.naming?'<input type="text" id="sbName" maxlength="60" placeholder="Folder name" aria-label="Folder name">':'<button id="sbNew">New folder</button><button id="sbImp">Add sounds</button>')+'</div><input type="file" id="sbFile" accept=".wav,.mp3,.ogg,.m4a,.aac,.flac,.opus" multiple hidden>';
  $('sbList').scrollTop=keep;$('sbFile').onchange=e=>{sbAdd([...e.target.files]);e.target.value=''};
@@ -2611,7 +2614,7 @@ $('bSnd').onclick=()=>sbShow(!sbOpen());
 const sbItem=el=>sbAt(el.closest('.sbr').dataset.rel);
 $('sbp').addEventListener('pointerdown',e=>{const b=e.target.closest('.sbn');if(b&&e.button===0){e.preventDefault();pd={sfx:sbItem(b),x:e.clientX,y:e.clientY,on:false}}});
 $('sbp').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
- if(b.id==='sbMore'){sbMenu(b);return}if(b.id==='sbPick'){sbPick();return}if(b.id==='sbImp'){$('sbFile').click();return}
+ if(b.id==='sbStop'){sbStopAll();return}if(b.id==='sbMore'){sbMenu(b);return}if(b.id==='sbPick'){sbPick();return}if(b.id==='sbImp'){$('sbFile').click();return}
  if(b.id==='sbNew'){SB.naming=true;sbRender();return}
  if(b.dataset.p!=null){sbGo(sbCrumbs()[+b.dataset.p].path);return}
  if(b.dataset.f!=null){sbGo(sbJoin(SB.path,b.dataset.f));return}
