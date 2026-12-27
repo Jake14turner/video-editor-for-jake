@@ -1,4 +1,5 @@
 mod audio;
+mod autoedit;
 mod codex;
 mod flow;
 mod projects;
@@ -542,6 +543,10 @@ fn run_with_timeout(
         match child.try_wait() {
             Ok(Some(s)) => break s,
             Ok(None) => {
+                if autoedit::cancelled() {
+                    kill_tree(&mut child);
+                    return Err(autoedit::CANCELLED.into());
+                }
                 if started.elapsed() > timeout {
                     kill_tree(&mut child);
                     return Err(format!(
@@ -2059,6 +2064,17 @@ pub fn run() {
             sfxai::sfx_list_all,
             sfxai::sfx_describe,
             sfxai::sfx_place,
+            autoedit::auto_cancel,
+            autoedit::auto_put,
+            autoedit::auto_get,
+            autoedit::auto_analyze,
+            autoedit::auto_screen,
+            autoedit::auto_story,
+            autoedit::auto_audio,
+            autoedit::auto_spell,
+            autoedit::auto_anims,
+            autoedit::auto_make,
+            autoedit::auto_check,
             speed::speed_render,
             speed::speed_progress,
             speed::speed_cancel,
