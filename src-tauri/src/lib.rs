@@ -2,12 +2,14 @@ mod audio;
 mod autoedit;
 mod codex;
 mod flow;
+mod presets;
 mod projects;
 mod screens;
 mod scripting;
 mod sfx;
 mod sfxai;
 mod speed;
+mod stop;
 
 use base64::Engine;
 use serde::Serialize;
@@ -207,9 +209,14 @@ async fn fusion_generate(
     skill_name: String,
     skill_body: String,
     images: Vec<String>,
+    job: Option<String>,
 ) -> Result<GenerateResult, String> {
     let work = renders_root(&app);
-    off_main(move || fusion_generate_blocking(work, prompt, skill_name, skill_body, images)).await
+    stop::job(job, move || {
+        stop::phase("agent");
+        fusion_generate_blocking(work, prompt, skill_name, skill_body, images)
+    })
+    .await
 }
 
 fn fusion_generate_blocking(
@@ -543,7 +550,7 @@ fn run_with_timeout(
         match child.try_wait() {
             Ok(Some(s)) => break s,
             Ok(None) => {
-                if autoedit::cancelled() {
+                if autoedit::cancelled() || stop::stopped() {
                     kill_tree(&mut child);
                     return Err(autoedit::CANCELLED.into());
                 }
@@ -1243,6 +1250,7 @@ fn plan_blocking(
         .filter(|n| n.ends_with(".jpg") || n.ends_with(".png"))
         .collect();
     images.sort();
+    stop::phase("plan");
     let text = run_agent(
         agent.as_deref(),
         &prompt,
@@ -1269,10 +1277,15 @@ async fn animation_plan_generate(
     model: Option<String>,
     extra: Option<String>,
     fps: Option<f64>,
+    job: Option<String>,
 ) -> Result<PlanResult, String> {
     let root = renders_root(&app);
     let fps = fps.unwrap_or(1.0 / 1.5).clamp(0.25, 2.0);
-    off_main(move || plan_blocking(root, plan_md, clips, video_path, agent, model, extra, fps)).await
+    stop::job(job, move || {
+        stop::phase("frames");
+        plan_blocking(root, plan_md, clips, video_path, agent, model, extra, fps)
+    })
+    .await
 }
 
 #[derive(Serialize)]
@@ -1491,22 +1504,24 @@ struct ManualJob {
     previous: Option<String>,
     agent: Option<String>,
     model: Option<String>,
+    preset: Option<presets::Recipe>,
 }
 
 fn manual_prompt(job: &ManualJob, stem: &str, nframes: u32, fps: u32, work: &std::path::Path) -> String {
-    let mut p = blender_brief(
-        stem,
-        nframes,
-        fps,
-        None,
-        (job.width, job.height),
-        &work.join(format!("{}_frames", stem)),
-        &work.join(format!("{}.blend", stem)),
-        &job.guide_md,
-    );
+    let (frames_dir, blend) = (work.join(format!("{}_frames", stem)), work.join(format!("{}.blend", stem)));
+    let mut p = match &job.preset {
+        Some(r) => r.brief(stem, nframes, fps, (job.width, job.height), &frames_dir, &blend),
+        None => blender_brief(stem, nframes, fps, None, (job.width, job.height), &frames_dir, &blend, &job.guide_md),
+    };
     p.push_str(&format!(
         "\n\nThis animation was placed by hand on the edit's timeline.\nWhat Jake asked for: {}\nThe clip IS the animation: {:.2}s long ({} frames). Frame 1 and the last frame are empty; the entrance starts right after frame 1 and the exit has fully cleared by the last frame. Choose where the main action lands using the guidance's entrance / action / hold / exit lengths.",
-        if job.prompt.trim().is_empty() { "(no extra description; follow the guidance)" } else { job.prompt.trim() },
+        if !job.prompt.trim().is_empty() {
+            job.prompt.trim()
+        } else if job.preset.is_some() {
+            "(nothing extra; follow the preset's instructions and pictures)"
+        } else {
+            "(no extra description; follow the guidance)"
+        },
         job.secs,
         nframes,
     ));
@@ -1547,11 +1562,17 @@ fn manual_blocking(work: PathBuf, job: ManualJob) -> Result<ManualResult, String
     let nframes = ((job.secs * FPS as f64).round() as u32).max(18);
     let prompt = manual_prompt(&job, &stem, nframes, FPS, &work);
     let _ = fs::write(frames_dir.join("prompt.txt"), &prompt);
-    let message = match run_agent(job.agent.as_deref(), &prompt, BLENDER_TOOLS, &work, std::time::Duration::from_secs(30 * 60), job.model.as_deref(), &job.assets) {
+    // A preset run starts in its own empty folder, away from earlier renders and their prompts.
+    let cwd = if job.preset.is_some() { &frames_dir } else { &work };
+    let mut images = job.assets.clone();
+    images.extend(job.preset.iter().flat_map(|r| r.images()));
+    stop::rendering(frames_dir.clone(), work.join(format!("{}.blend", stem)), nframes);
+    let message = match run_agent(job.agent.as_deref(), &prompt, BLENDER_TOOLS, cwd, std::time::Duration::from_secs(30 * 60), job.model.as_deref(), &images) {
         Ok(m) => m,
         Err(e) => return fail(e),
     };
     let _ = fs::write(frames_dir.join("reply.txt"), &message);
+    stop::phase("encode");
     let mut warn = Vec::new();
     let (has_alpha, thumb) = match assemble_render(&frames_dir, &mov, &webm, FPS, nframes, job.secs / 2.0, &mut warn) {
         Ok(r) => r,
@@ -1595,15 +1616,23 @@ async fn animation_manual_generate(
     previous: Option<String>,
     agent: Option<String>,
     model: Option<String>,
+    preset_kind: Option<String>,
+    preset_id: Option<String>,
+    job: Option<String>,
 ) -> Result<ManualResult, String> {
+    let job_id = job;
     // `previous` becomes part of a file path.
     let previous = previous.filter(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
-    let job = ManualJob { guide_md, name, prompt, secs: secs.clamp(0.3, 60.0), width, height, assets, feedback, previous, agent, model };
+    let preset = match (preset_kind, preset_id) {
+        (Some(kind), Some(id)) => Some(presets::recipe(&app, &kind, &id)?),
+        _ => None,
+    };
+    let job = ManualJob { guide_md, name, prompt, secs: secs.clamp(0.3, 60.0), width, height, assets, feedback, previous, agent, model, preset };
     if BLENDER_BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return Ok(ManualResult { ok: false, message: BUSY_MSG.into(), stem: None, item: None });
     }
     let work = renders_root(&app);
-    let r = off_main(move || manual_blocking(work, job)).await;
+    let r = stop::job(job_id, move || manual_blocking(work, job)).await;
     BLENDER_BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
     r
 }
@@ -1698,6 +1727,10 @@ fn generate_blocking(
     let mut generated = Vec::new();
     let mut failures = Vec::new();
     for (i, item) in plan.iter().enumerate() {
+        // Stop also means: do not start the next one.
+        if stop::stopped() {
+            break;
+        }
         let stem = format!("anim_{}_{}", now_ms(), i);
         let mov = work.join(format!("{}.mov", stem));
         let webm = work.join(format!("{}.webm", stem));
@@ -1730,6 +1763,8 @@ fn generate_blocking(
         }
         let _ = fs::write(frames_dir.join("prompt.txt"), &prompt);
 
+        stop::item(i as u32 + 1, plan.len() as u32);
+        stop::rendering(frames_dir.clone(), blend.clone(), nframes);
         let message = match run_agent(agent.as_deref(), &prompt, BLENDER_TOOLS, &work, std::time::Duration::from_secs(30 * 60), model.as_deref(), &[]) {
             Ok(m) => m,
             Err(e) => {
@@ -1738,6 +1773,7 @@ fn generate_blocking(
             }
         };
         let _ = fs::write(frames_dir.join("reply.txt"), &message);
+        stop::phase("encode");
         let name = format!("{} {}", i + 1, item.title.to_lowercase());
         let color: String = if i % 2 == 0 { "#ff9d42".into() } else { "#2ecc71".into() };
         let mut warn: Vec<String> = Vec::new();
@@ -1784,12 +1820,13 @@ async fn animation_generate(
     agent: Option<String>,
     model: Option<String>,
     extra: Option<String>,
+    job: Option<String>,
 ) -> Result<GenerateAnimResult, String> {
     if BLENDER_BUSY.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return Ok(GenerateAnimResult { ok: false, message: BUSY_MSG.into(), generated: vec![] });
     }
     let work = renders_root(&app);
-    let r = off_main(move || generate_blocking(work, guide_md, plan, agent, model, extra)).await;
+    let r = stop::job(job, move || generate_blocking(work, guide_md, plan, agent, model, extra)).await;
     BLENDER_BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
     r
 }
@@ -2039,6 +2076,17 @@ pub fn run() {
             flow::tts_generate,
             flow::flow_sources,
             flow::flow_transitions,
+            presets::type_list,
+            presets::project_type,
+            presets::project_set_type,
+            presets::preset_list,
+            presets::preset_create,
+            presets::preset_load,
+            presets::preset_save,
+            presets::preset_picture_add,
+            presets::preset_picture_remove,
+            presets::preset_delete,
+            presets::preset_template,
             projects::project_list,
             projects::project_create,
             projects::project_open,
@@ -2065,6 +2113,8 @@ pub fn run() {
             sfxai::sfx_describe,
             sfxai::sfx_place,
             autoedit::auto_cancel,
+            stop::fusion_stop,
+            stop::fusion_progress,
             autoedit::auto_put,
             autoedit::auto_get,
             autoedit::auto_analyze,
@@ -2146,7 +2196,7 @@ mod tests {
     #[test]
     fn manual_revision_prompt_builds_on_the_previous_version() {
         let mut job = ManualJob { guide_md: "GUIDE".into(), name: "a".into(), prompt: "a diamond pops in".into(), secs: 2.0, width: 1920, height: 1080,
-            assets: vec!["C:\\x\\logo.png".into()], feedback: vec![], previous: None, agent: None, model: None };
+            assets: vec!["C:\\x\\logo.png".into()], feedback: vec![], previous: None, agent: None, model: None, preset: None };
         let first = manual_prompt(&job, "anim_2_m", 120, 60, std::path::Path::new("C:/w"));
         assert!(first.contains("GUIDE") && first.contains("a diamond pops in") && first.contains("1920x1080 (landscape)"));
         assert!(first.contains("C:/x/logo.png") && !first.contains("REVISION"));

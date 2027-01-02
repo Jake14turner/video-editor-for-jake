@@ -48,7 +48,8 @@ pub struct ProjectInfo {
     name: String,
     modified: u64,
     thumb: Option<String>,
-    series: Option<String>,
+    /// The video type (project folder) it belongs to.
+    kind: Option<String>,
 }
 
 #[tauri::command]
@@ -72,11 +73,8 @@ pub async fn project_list(app: tauri::AppHandle) -> Result<Vec<ProjectInfo>, Str
                 .ok()
                 .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
                 .and_then(|v| v.get("thumb").and_then(|t| t.as_str()).map(String::from));
-            let series = fs::read_to_string(e.path().join("link.json"))
-                .ok()
-                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-                .and_then(|v| v.get("series").and_then(|t| t.as_str()).map(String::from));
-            out.push(ProjectInfo { name: e.file_name().to_string_lossy().to_string(), modified, thumb, series });
+            let kind = crate::presets::kind_of(&e.path());
+            out.push(ProjectInfo { name: e.file_name().to_string_lossy().to_string(), modified, thumb, kind });
         }
         out.sort_by(|a, b| b.modified.cmp(&a.modified));
         Ok(out)
